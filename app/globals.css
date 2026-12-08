@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+    sans-serif;
+}
+
+/* Subtle fintech workspace grid for preview stage */
+.preview-stage-bg {
+  background-color: #f1f5f9;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Responsive A4 preview scaling on smaller viewports */
+@media screen and (max-width: 1520px) {
+  .invoice-preview-wrapper {
+    overflow: hidden;
+  }
+  .invoice-a4-sheet {
+    transform-origin: top center;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .invoice-a4-sheet {
+    zoom: 0.44;
+  }
+}
+
+@media screen and (min-width: 641px) and (max-width: 1023px) {
+  .invoice-a4-sheet {
+    zoom: 0.72;
+  }
+}
+
+@media screen and (min-width: 1024px) and (max-width: 1360px) {
+  .invoice-a4-sheet {
+    zoom: 0.72;
+  }
+}
+
+@media screen and (min-width: 1361px) and (max-width: 1580px) {
+  .invoice-a4-sheet {
+    zoom: 0.85;
+  }
+}
+
+/* Exact A4 Print / PDF Export Rules */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    position: static !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .invoice-preview-wrapper {
+    display: block !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .invoice-a4-sheet {
+    zoom: 1 !important;
+    transform: none !important;
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-after: avoid;
+  }
+}
