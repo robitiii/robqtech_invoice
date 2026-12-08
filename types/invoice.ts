@@ -70,14 +70,48 @@ export interface Invoice {
   updatedAt: string;
 }
 
-export type UserPlan = "FREE" | "PRO";
+export type UserPlan = "FREE" | "STANDARD" | "PRO";
 
 export type ProFeatureKey =
   | "REMOVE_BRANDING"
   | "CLIENT_DIRECTORY"
   | "PAY_NOW_LINK"
   | "CLOUD_SYNC"
+  | "INVOICE_LIMIT"
+  | "SEND_TO_CLIENT"
   | "UPGRADE_CTA";
+
+export interface UserEntitlements {
+  authenticated: boolean;
+  userId: string | null;
+  plan: UserPlan;
+  savedInvoiceCount: number;
+  maxFreeInvoices: number;
+  canRemoveBranding: boolean;
+  canUseClientDirectory: boolean;
+  canSendToClient: boolean;
+  canEmbedPayNow: boolean;
+}
+
+export interface SavedInvoiceSummary {
+  id: string;
+  documentNumber: string;
+  documentType: DocumentType;
+  status: DocumentStatus;
+  clientName: string;
+  currency: CurrencyCode;
+  total: number;
+  updatedAt: string;
+}
+
+export interface SavedClient {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  vatNumber: string;
+}
 
 export interface InvoiceTotals {
   subtotal: number;

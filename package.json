@@ -1,5 +1,5 @@
 {
-  "name": "robqtech-billing",
+  "name": "robqtech-invoice",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.12.2",
+    "@neondatabase/serverless": "^1.2.2",
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "react": "19.3.1",

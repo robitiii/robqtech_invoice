@@ -1,7 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Edit3, Eye } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useUser } from "@clerk/nextjs";
+import {
+  CheckCircle2,
+  Edit3,
+  ExternalLink,
+  Eye,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { InvoiceEditor } from "@/components/InvoiceEditor";
 import { InvoicePreview } from "@/components/InvoicePreview";
@@ -9,6 +17,7 @@ import { ProModal } from "@/components/ProModal";
 import {
   createBlankInvoice,
   createDefaultInvoice,
+  formatCurrency,
   getDocumentHeading,
   todayISO,
 } from "@/lib/invoice-utils";
@@ -17,9 +26,26 @@ import {
   isBannerDismissed,
   localStorageAdapter,
 } from "@/lib/storage";
-import { Invoice, ProFeatureKey } from "@/types/invoice";
+import {
+  BusinessProfile,
+  Invoice,
+  ProFeatureKey,
+  SavedClient,
+  SavedInvoiceSummary,
+  UserEntitlements,
+} from "@/types/invoice";
+
+const WEBSITE_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "RobQTech Solutions",
+  alternateName: ["RobQTech", "robqtech.co.za"],
+  url: "https://robqtech.co.za/",
+};
 
 export default function HomePage() {
+  const { isSignedIn, isLoaded: userLoaded } = useUser();
+
   const [invoice, setInvoice] = useState<Invoice>(() => createDefaultInvoice());
   const [hydrated, setHydrated] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -28,7 +54,23 @@ export default function HomePage() {
     useState<ProFeatureKey | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
-  // Load persisted draft on mount
+  const [entitlements, setEntitlements] = useState<UserEntitlements | null>(
+    null
+  );
+  const [savedClients, setSavedClients] = useState<SavedClient[]>([]);
+  const [savedInvoices, setSavedInvoices] = useState<SavedInvoiceSummary[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [savingCloud, setSavingCloud] = useState(false);
+  const [sendingClient, setSendingClient] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    shareUrl?: string;
+  } | null>(null);
+
+  const profileSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncedSenderRef = useRef<string>("");
+
+  // Load persisted local draft on mount
   useEffect(() => {
     let active = true;
     async function init() {
@@ -44,7 +86,71 @@ export default function HomePage() {
     };
   }, []);
 
-  // Auto-save draft whenever invoice changes after hydration
+  const refreshEntitlements = useCallback(async () => {
+    try {
+      const res = await fetch("/api/entitlements");
+      if (!res.ok) return null;
+      const data = (await res.json()) as UserEntitlements;
+      setEntitlements(data);
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Load cloud profile, entitlements, and client directory when signed in
+  useEffect(() => {
+    if (!userLoaded || !hydrated) return;
+    if (!isSignedIn) {
+      setEntitlements(null);
+      setSavedClients([]);
+      return;
+    }
+
+    let active = true;
+    async function syncOnSignIn() {
+      const ent = await refreshEntitlements();
+      if (!active) return;
+
+      // Sync Business Profile for all signed-in users (Free, Standard, Pro)
+      try {
+        const profRes = await fetch("/api/profile");
+        if (profRes.ok) {
+          const data = (await profRes.json()) as {
+            profile: BusinessProfile | null;
+          };
+          if (active && data.profile && data.profile.name) {
+            lastSyncedSenderRef.current = JSON.stringify(data.profile);
+            setInvoice((prev) => ({
+              ...prev,
+              sender: { ...prev.sender, ...data.profile },
+            }));
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+
+      if (ent?.canUseClientDirectory) {
+        try {
+          const cliRes = await fetch("/api/clients");
+          if (cliRes.ok) {
+            const data = (await cliRes.json()) as { clients: SavedClient[] };
+            if (active) setSavedClients(data.clients ?? []);
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+    }
+
+    syncOnSignIn();
+    return () => {
+      active = false;
+    };
+  }, [isSignedIn, userLoaded, hydrated, refreshEntitlements]);
+
+  // Auto-save local draft whenever invoice changes
   useEffect(() => {
     if (!hydrated) return;
     localStorageAdapter.saveDraft(invoice).then(() => {
@@ -52,21 +158,205 @@ export default function HomePage() {
     });
   }, [invoice, hydrated]);
 
+  // Debounced auto-sync of Business Profile to Postgres for signed-in users
+  useEffect(() => {
+    if (!hydrated || !isSignedIn) return;
+    const serialized = JSON.stringify(invoice.sender);
+    if (serialized === lastSyncedSenderRef.current) return;
+
+    if (profileSyncTimer.current) {
+      clearTimeout(profileSyncTimer.current);
+    }
+    profileSyncTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/profile", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile: invoice.sender }),
+        });
+        if (res.ok) {
+          lastSyncedSenderRef.current = serialized;
+        }
+      } catch {
+        // Ignore transient offline errors
+      }
+    }, 1200);
+
+    return () => {
+      if (profileSyncTimer.current) clearTimeout(profileSyncTimer.current);
+    };
+  }, [invoice.sender, hydrated, isSignedIn]);
+
+  function showToast(message: string, shareUrl?: string) {
+    setToast({ message, shareUrl });
+  }
+
   function handlePrintOrDownload() {
     const prevTitle = document.title;
     const heading = getDocumentHeading(
       invoice.documentType,
       invoice.vatRegistered
     );
-    const clientPart = invoice.client.name
-      ? ` - ${invoice.client.name}`
-      : "";
+    const clientPart = invoice.client.name ? ` - ${invoice.client.name}` : "";
     document.title = `${heading} ${invoice.documentNumber || "INV-001"}${clientPart}`;
     window.print();
-    // Restore title after print dialog closes
     setTimeout(() => {
       document.title = prevTitle;
     }, 500);
+  }
+
+  async function handleSaveToCloud() {
+    if (!isSignedIn) {
+      setProModalFeature("CLOUD_SYNC");
+      return;
+    }
+    setSavingCloud(true);
+    try {
+      const res = await fetch("/api/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        invoice?: Invoice;
+      };
+      if (res.status === 403 && data.code === "INVOICE_LIMIT_REACHED") {
+        setProModalFeature("INVOICE_LIMIT");
+        return;
+      }
+      if (!res.ok || !data.invoice) {
+        showToast(data.error ?? "Failed to save invoice to cloud.");
+        return;
+      }
+      setInvoice(data.invoice);
+      await refreshEntitlements();
+      showToast(
+        `Saved ${data.invoice.documentNumber} to your cloud account.`,
+        `/i/${data.invoice.id}`
+      );
+    } catch {
+      showToast("Unable to save invoice right now.");
+    } finally {
+      setSavingCloud(false);
+    }
+  }
+
+  async function handleOpenSavedDrawer() {
+    setDrawerOpen(true);
+    try {
+      const res = await fetch("/api/invoices");
+      if (res.ok) {
+        const data = (await res.json()) as {
+          invoices: SavedInvoiceSummary[];
+        };
+        setSavedInvoices(data.invoices ?? []);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function handleLoadSavedInvoice(id: string) {
+    try {
+      const res = await fetch(`/api/invoices/${id}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { invoice: Invoice };
+      if (data.invoice) {
+        setInvoice(data.invoice);
+        setDrawerOpen(false);
+        showToast(`Loaded ${data.invoice.documentNumber}`);
+      }
+    } catch {
+      showToast("Failed to load invoice.");
+    }
+  }
+
+  async function handleDeleteSavedInvoice(id: string) {
+    try {
+      const res = await fetch(`/api/invoices/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setSavedInvoices((prev) => prev.filter((item) => item.id !== id));
+        await refreshEntitlements();
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function handleSaveCurrentClient() {
+    if (!invoice.client.name.trim()) {
+      showToast("Enter a Client Name before saving to your directory.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: invoice.client }),
+      });
+      if (res.status === 403) {
+        setProModalFeature("CLIENT_DIRECTORY");
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as { client: SavedClient };
+        setSavedClients((prev) => {
+          const exists = prev.some((c) => c.id === data.client.id);
+          return exists
+            ? prev.map((c) => (c.id === data.client.id ? data.client : c))
+            : [...prev, data.client];
+        });
+        showToast(`Saved "${data.client.name}" to Client Directory.`);
+      }
+    } catch {
+      showToast("Failed to save client.");
+    }
+  }
+
+  async function handleSendToClient() {
+    if (!isSignedIn || !entitlements?.canSendToClient) {
+      setProModalFeature("SEND_TO_CLIENT");
+      return;
+    }
+    setSendingClient(true);
+    try {
+      const res = await fetch("/api/invoices/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        invoice?: Invoice;
+        shareUrl?: string;
+        emailSent?: boolean;
+      };
+      if (res.status === 403) {
+        setProModalFeature("SEND_TO_CLIENT");
+        return;
+      }
+      if (!res.ok || !data.invoice) {
+        showToast(data.error ?? "Failed to send invoice.");
+        return;
+      }
+      setInvoice(data.invoice);
+      await refreshEntitlements();
+      showToast(
+        data.emailSent
+          ? `Sent to ${data.invoice.client.email} & hosted link ready!`
+          : "Hosted invoice link created & marked SENT!",
+        data.shareUrl
+      );
+    } catch {
+      showToast("Unable to send invoice right now.");
+    } finally {
+      setSendingClient(false);
+    }
   }
 
   function handleClearSample() {
@@ -84,12 +374,51 @@ export default function HomePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
+      />
       <Navbar
         onDownloadPdf={handlePrintOrDownload}
         onPrint={handlePrintOrDownload}
         onOpenProModal={(feature) => setProModalFeature(feature)}
+        onSaveToCloud={handleSaveToCloud}
+        onOpenSavedDrawer={handleOpenSavedDrawer}
+        onSendToClient={handleSendToClient}
+        savingCloud={savingCloud}
+        sendingClient={sendingClient}
+        entitlements={entitlements}
         lastSavedAt={lastSavedAt}
       />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="no-print fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xl">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <div className="flex-1 text-xs text-slate-800">
+            <p className="font-semibold">{toast.message}</p>
+            {toast.shareUrl && (
+              <a
+                href={toast.shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-flex items-center gap-1 font-semibold text-[#0284c7] hover:underline"
+              >
+                <span>Open Hosted Invoice</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="text-slate-400 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Mobile Tabbed Toggle */}
       <div className="no-print sticky top-16 z-20 border-b border-slate-200 bg-white px-4 py-2 lg:hidden">
@@ -97,11 +426,10 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setMobileTab("edit")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              mobileTab === "edit"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600"
-            }`}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${mobileTab === "edit"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600"
+              }`}
           >
             <Edit3 className="h-3.5 w-3.5" />
             <span>Edit Invoice</span>
@@ -109,11 +437,10 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setMobileTab("preview")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              mobileTab === "preview"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600"
-            }`}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${mobileTab === "preview"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600"
+              }`}
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Live A4 Preview</span>
@@ -125,9 +452,8 @@ export default function HomePage() {
       <main className="mx-auto w-full max-w-[1600px] flex-1 lg:grid lg:grid-cols-12 print:block print:max-w-none">
         {/* Left Panel: Editor */}
         <div
-          className={`no-print border-r border-slate-200 bg-slate-50/70 px-4 py-5 sm:px-6 lg:col-span-5 xl:col-span-5 ${
-            mobileTab === "edit" ? "block" : "hidden lg:block"
-          }`}
+          className={`no-print border-r border-slate-200 bg-slate-50/70 px-4 py-5 sm:px-6 lg:col-span-5 xl:col-span-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
+            }`}
         >
           <InvoiceEditor
             invoice={invoice}
@@ -135,6 +461,9 @@ export default function HomePage() {
             onClearSample={handleClearSample}
             onRestoreSample={handleRestoreSample}
             onOpenProModal={(feature) => setProModalFeature(feature)}
+            entitlements={entitlements}
+            savedClients={savedClients}
+            onSaveCurrentClient={handleSaveCurrentClient}
             bannerDismissed={bannerDismissed}
             onDismissBanner={handleDismissBanner}
           />
@@ -142,9 +471,8 @@ export default function HomePage() {
 
         {/* Right Panel: Live A4 Preview */}
         <div
-          className={`print-only-container preview-stage-bg px-4 py-6 sm:px-6 lg:col-span-7 xl:col-span-7 ${
-            mobileTab === "preview" ? "block" : "hidden lg:block"
-          }`}
+          className={`print-only-container preview-stage-bg px-4 py-6 sm:px-6 lg:col-span-7 xl:col-span-7 ${mobileTab === "preview" ? "block" : "hidden lg:block"
+            }`}
         >
           <div className="lg:sticky lg:top-20">
             <div className="no-print mb-3 flex items-center justify-between px-1">
@@ -162,9 +490,94 @@ export default function HomePage() {
         </div>
       </main>
 
+      {/* Saved Invoices Slide-Over Drawer */}
+      {drawerOpen && (
+        <div className="no-print fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
+          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Cloud-Saved Invoices
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {entitlements?.plan === "FREE"
+                    ? `Free Plan: ${entitlements.savedInvoiceCount} of ${entitlements.maxFreeInvoices} used`
+                    : `${entitlements?.plan ?? "PRO"} Plan: Unlimited storage`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {savedInvoices.length === 0 ? (
+                <p className="py-12 text-center text-xs text-slate-500">
+                  No cloud-saved invoices yet. Click <strong>Save</strong> in
+                  the navbar to store your current draft.
+                </p>
+              ) : (
+                savedInvoices.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:border-slate-300"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleLoadSavedInvoice(item.id)}
+                      className="flex-1 text-left"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-900">
+                          {item.documentNumber}
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {item.status}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {item.clientName || "Unnamed Client"}
+                      </p>
+                      <p className="mt-0.5 font-mono text-xs font-semibold text-[#065f46]">
+                        {formatCurrency(item.total, item.currency)}
+                      </p>
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      <a
+                        href={`/i/${item.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open hosted invoice"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0284c7]"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSavedInvoice(item.id)}
+                        title="Delete saved invoice"
+                        className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <ProModal
         isOpen={proModalFeature !== null}
         featureKey={proModalFeature}
+        currentPlan={entitlements?.plan ?? "FREE"}
         onClose={() => setProModalFeature(null)}
       />
     </div>

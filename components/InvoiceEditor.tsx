@@ -40,6 +40,8 @@ import {
   Invoice,
   LineItem,
   ProFeatureKey,
+  SavedClient,
+  UserEntitlements,
 } from "@/types/invoice";
 
 interface InvoiceEditorProps {
@@ -48,6 +50,9 @@ interface InvoiceEditorProps {
   onClearSample: () => void;
   onRestoreSample: () => void;
   onOpenProModal: (feature: ProFeatureKey) => void;
+  entitlements: UserEntitlements | null;
+  savedClients: SavedClient[];
+  onSaveCurrentClient: () => void;
   bannerDismissed: boolean;
   onDismissBanner: () => void;
 }
@@ -71,9 +76,15 @@ export function InvoiceEditor({
   onClearSample,
   onRestoreSample,
   onOpenProModal,
+  entitlements,
+  savedClients,
+  onSaveCurrentClient,
   bannerDismissed,
   onDismissBanner,
 }: InvoiceEditorProps) {
+  const canUseClientDirectory = Boolean(entitlements?.canUseClientDirectory);
+  const canEmbedPayNow = Boolean(entitlements?.canEmbedPayNow);
+  const canRemoveBranding = Boolean(entitlements?.canRemoveBranding);
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     branding: true,
     parties: true,
@@ -681,14 +692,55 @@ export function InvoiceEditor({
               </p>
               <button
                 type="button"
-                onClick={() => onOpenProModal("CLIENT_DIRECTORY")}
+                onClick={() =>
+                  canUseClientDirectory
+                    ? onSaveCurrentClient()
+                    : onOpenProModal("CLIENT_DIRECTORY")
+                }
                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
               >
                 <UserCheck className="h-3 w-3 text-[#065f46]" />
                 <span>Save to Directory</span>
-                <Lock className="h-2.5 w-2.5 text-amber-600" />
+                {!canUseClientDirectory && (
+                  <Lock className="h-2.5 w-2.5 text-amber-600" />
+                )}
               </button>
             </div>
+            {canUseClientDirectory && savedClients.length > 0 && (
+              <div>
+                <label htmlFor="client-autofill" className={labelClass}>
+                  Autofill Saved Client
+                </label>
+                <select
+                  id="client-autofill"
+                  defaultValue=""
+                  onChange={(e) => {
+                    const picked = savedClients.find(
+                      (c) => c.id === e.target.value
+                    );
+                    if (!picked) return;
+                    onChange({
+                      ...invoice,
+                      client: {
+                        name: picked.name,
+                        email: picked.email,
+                        phone: picked.phone,
+                        address: picked.address,
+                        vatNumber: picked.vatNumber,
+                      },
+                    });
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Choose a saved client...</option>
+                  {savedClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label htmlFor="client-name" className={labelClass}>
                 Client / Company Name
@@ -1041,26 +1093,63 @@ export function InvoiceEditor({
           )}
 
           {/* Pro Pay Now Link Gate */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-            <div className="flex items-center gap-2.5">
-              <CreditCard className="h-4 w-4 text-[#065f46]" />
-              <div>
-                <p className="text-xs font-semibold text-slate-800">
-                  Embed &lsquo;Pay Now&rsquo; Link (Paystack / Yoco)
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Let clients pay instantly via card or Instant EFT
-                </p>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <CreditCard className="h-4 w-4 text-[#065f46]" />
+                <div>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Embed &lsquo;Pay Now&rsquo; Link (PayFast / Yoco)
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Let clients pay instantly from their hosted invoice
+                  </p>
+                </div>
               </div>
+              {canEmbedPayNow ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={invoice.payNowEnabled}
+                  onClick={() =>
+                    updateField("payNowEnabled", !invoice.payNowEnabled)
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                    invoice.payNowEnabled ? "bg-[#065f46]" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                      invoice.payNowEnabled ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenProModal("PAY_NOW_LINK")}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100"
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>Pro</span>
+                </button>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => onOpenProModal("PAY_NOW_LINK")}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100"
-            >
-              <Lock className="h-3 w-3" />
-              <span>Pro</span>
-            </button>
+            {canEmbedPayNow && invoice.payNowEnabled && (
+              <div className="mt-3 border-t border-slate-200 pt-2.5">
+                <label htmlFor="paynow-url" className={labelClass}>
+                  Payment Link URL
+                </label>
+                <input
+                  id="paynow-url"
+                  type="url"
+                  placeholder="https://payf.st/..."
+                  value={invoice.payNowUrl}
+                  onChange={(e) => updateField("payNowUrl", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            )}
           </div>
         </div>
       </AccordionCard>
@@ -1109,14 +1198,34 @@ export function InvoiceEditor({
                 Hide &ldquo;Generated with RobQTech Billing&rdquo; on PDFs
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onOpenProModal("REMOVE_BRANDING")}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100"
-            >
-              <Lock className="h-3 w-3" />
-              <span>Remove Branding (Pro)</span>
-            </button>
+            {canRemoveBranding ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={invoice.removeBranding}
+                onClick={() =>
+                  updateField("removeBranding", !invoice.removeBranding)
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  invoice.removeBranding ? "bg-[#065f46]" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                    invoice.removeBranding ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenProModal("REMOVE_BRANDING")}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100"
+              >
+                <Lock className="h-3 w-3" />
+                <span>Standard / Pro</span>
+              </button>
+            )}
           </div>
         </div>
       </AccordionCard>
