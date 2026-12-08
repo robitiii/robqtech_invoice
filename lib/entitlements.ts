@@ -1,3 +1,4 @@
+import { currentUser } from "@clerk/nextjs/server";
 import { ensureSchema, getSql } from "./db";
 import { UserEntitlements, UserPlan } from "@/types/invoice";
 
@@ -46,6 +47,22 @@ export async function getUserEntitlements(
     const rawPlan = String(subRows[0].plan).toUpperCase();
     if (rawPlan === "STANDARD" || rawPlan === "PRO") {
       plan = rawPlan;
+    }
+  }
+
+  // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
+  if (plan === "FREE") {
+    try {
+      const user = await currentUser();
+      const metaPlan = String(
+        (user?.publicMetadata as Record<string, unknown> | undefined)?.plan ??
+          ""
+      ).toUpperCase();
+      if (metaPlan === "STANDARD" || metaPlan === "PRO") {
+        plan = metaPlan;
+      }
+    } catch {
+      // Non-fatal if called outside request context
     }
   }
 
