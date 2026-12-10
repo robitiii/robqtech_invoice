@@ -1151,6 +1151,54 @@ export function InvoiceEditor({
               </div>
             )}
           </div>
+
+          {/* Pro Custom Domain for Branded Invoice & Payment Links */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-slate-800">
+                  Custom Domain for Shared Links
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Send hosted invoices &amp; payment links from your own
+                  subdomain (e.g. invoices.yourcompany.co.za)
+                </p>
+              </div>
+              {!canEmbedPayNow && (
+                <button
+                  type="button"
+                  onClick={() => onOpenProModal("SEND_TO_CLIENT")}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100"
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>Pro</span>
+                </button>
+              )}
+            </div>
+            {canEmbedPayNow && (
+              <div className="mt-3 space-y-2 border-t border-slate-200 pt-2.5">
+                <label htmlFor="custom-domain" className={labelClass}>
+                  Your Invoice Subdomain
+                </label>
+                <input
+                  id="custom-domain"
+                  type="text"
+                  placeholder="e.g. invoices.yourcompany.co.za"
+                  value={invoice.sender.customDomain ?? ""}
+                  onChange={(e) => updateSender("customDomain", e.target.value)}
+                  className={inputClass}
+                />
+                <p className="text-[11px] text-slate-500">
+                  Point a <code className="rounded bg-slate-200/70 px-1">CNAME</code>{" "}
+                  record for this subdomain to{" "}
+                  <code className="rounded bg-slate-200/70 px-1">
+                    cname.vercel-dns.com
+                  </code>{" "}
+                  and add it in Vercel Domains.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       </AccordionCard>
 

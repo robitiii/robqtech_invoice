@@ -1,39 +1,25 @@
-"use client";
-
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useUser } from "@clerk/nextjs";
+import React, { Suspense } from "react";
+import Link from "next/link";
 import {
-  CheckCircle2,
-  Edit3,
-  ExternalLink,
-  Eye,
-  Trash2,
-  X,
+  Show,
+  SignInButton,
+  SignUpButton,
+  UserButton,
+} from "@clerk/nextjs";
+import {
+  ArrowRight,
+  BellRing,
+  Check,
+  FileCheck2,
+  KeyRound,
+  Landmark,
+  Link2,
+  MessageCircle,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { InvoiceEditor } from "@/components/InvoiceEditor";
-import { InvoicePreview } from "@/components/InvoicePreview";
-import { ProModal } from "@/components/ProModal";
-import {
-  createBlankInvoice,
-  createDefaultInvoice,
-  formatCurrency,
-  getDocumentHeading,
-  todayISO,
-} from "@/lib/invoice-utils";
-import {
-  dismissBanner,
-  isBannerDismissed,
-  localStorageAdapter,
-} from "@/lib/storage";
-import {
-  BusinessProfile,
-  Invoice,
-  ProFeatureKey,
-  SavedClient,
-  SavedInvoiceSummary,
-  UserEntitlements,
-} from "@/types/invoice";
+import { RobQTechLogo } from "@/components/RobQTechLogo";
+import { HeroMiniInvoice } from "@/components/HeroMiniInvoice";
 
 const WEBSITE_JSON_LD = {
   "@context": "https://schema.org",
@@ -43,543 +29,416 @@ const WEBSITE_JSON_LD = {
   url: "https://robqtech.co.za/",
 };
 
-export default function HomePage() {
-  const { isSignedIn, isLoaded: userLoaded } = useUser();
+const HOW_IT_WORKS = [
+  {
+    step: "01",
+    title: "Set your business & bank once",
+    desc: "Save your company name, VAT number, EFT banking details, and PayShap ID once—it auto-fills every future invoice.",
+  },
+  {
+    step: "02",
+    title: "Capture client details in seconds",
+    desc: "Paste a WhatsApp or email message to auto-fill line items, or send a 15-second intake link so clients enter their own billing info.",
+  },
+  {
+    step: "03",
+    title: "Send A4 PDFs via WhatsApp or Email",
+    desc: "Export crisp A4 PDFs, share directly on WhatsApp, or email a hosted invoice link with an embedded Pay Now button.",
+  },
+  {
+    step: "04",
+    title: "Track & chase overdue automatically",
+    desc: "Monitor Pending, Overdue, and Paid invoices from your Dashboard while daily automated follow-up reminders chase late payments.",
+  },
+];
 
-  const [invoice, setInvoice] = useState<Invoice>(() => createDefaultInvoice());
-  const [hydrated, setHydrated] = useState(false);
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
-  const [proModalFeature, setProModalFeature] =
-    useState<ProFeatureKey | null>(null);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+const FEATURES = [
+  {
+    icon: MessageCircle,
+    title: "WhatsApp PDF & Smart Paste",
+    desc: "Paste a messy WhatsApp message to extract client details and line items, then share the A4 PDF back to WhatsApp in one tap.",
+  },
+  {
+    icon: FileCheck2,
+    title: "15% SARS VAT Compliance",
+    desc: "Toggle VAT registration on/off. Automatically switches to Tax Invoice, calculates 15% VAT, and flags the R5,000 Full Tax Invoice rule.",
+  },
+  {
+    icon: Link2,
+    title: "Client Intake Links",
+    desc: "Send a personal link to new clients on WhatsApp. They fill in their company, address, and VAT#—and you get notified immediately.",
+  },
+  {
+    icon: BellRing,
+    title: "Automated Overdue Follow-Ups",
+    desc: "Daily checks mark past-due invoices Overdue and send polite follow-up emails automatically so you get paid without awkward chasing.",
+  },
+  {
+    icon: Landmark,
+    title: "SA EFT & PayShap Built In",
+    desc: "Display your bank name, account number, branch code, PayShap ID, and invoice reference cleanly on every A4 PDF.",
+  },
+  {
+    icon: KeyRound,
+    title: "External Platform REST API",
+    desc: "Pro accounts can generate API keys to pull live pending, overdue, and paid invoice data into another RobQTech CRM or portal.",
+  },
+];
 
-  const [entitlements, setEntitlements] = useState<UserEntitlements | null>(
-    null
-  );
-  const [savedClients, setSavedClients] = useState<SavedClient[]>([]);
-  const [savedInvoices, setSavedInvoices] = useState<SavedInvoiceSummary[]>([]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [savingCloud, setSavingCloud] = useState(false);
-  const [sendingClient, setSendingClient] = useState(false);
-  const [toast, setToast] = useState<{
-    message: string;
-    shareUrl?: string;
-  } | null>(null);
-
-  const profileSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSyncedSenderRef = useRef<string>("");
-
-  // Load persisted local draft on mount
-  useEffect(() => {
-    let active = true;
-    async function init() {
-      const saved = await localStorageAdapter.loadDraft();
-      if (!active) return;
-      setInvoice(saved);
-      setBannerDismissed(isBannerDismissed());
-      setHydrated(true);
-    }
-    init();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const refreshEntitlements = useCallback(async () => {
-    try {
-      const res = await fetch("/api/entitlements");
-      if (!res.ok) return null;
-      const data = (await res.json()) as UserEntitlements;
-      setEntitlements(data);
-      return data;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  // Load cloud profile, entitlements, and client directory when signed in
-  useEffect(() => {
-    if (!userLoaded || !hydrated) return;
-    if (!isSignedIn) {
-      setEntitlements(null);
-      setSavedClients([]);
-      return;
-    }
-
-    let active = true;
-    async function syncOnSignIn() {
-      const ent = await refreshEntitlements();
-      if (!active) return;
-
-      // Sync Business Profile for all signed-in users (Free, Standard, Pro)
-      try {
-        const profRes = await fetch("/api/profile");
-        if (profRes.ok) {
-          const data = (await profRes.json()) as {
-            profile: BusinessProfile | null;
-          };
-          if (active && data.profile && data.profile.name) {
-            lastSyncedSenderRef.current = JSON.stringify(data.profile);
-            setInvoice((prev) => ({
-              ...prev,
-              sender: { ...prev.sender, ...data.profile },
-            }));
-          }
-        }
-      } catch {
-        // Non-fatal
-      }
-
-      if (ent?.canUseClientDirectory) {
-        try {
-          const cliRes = await fetch("/api/clients");
-          if (cliRes.ok) {
-            const data = (await cliRes.json()) as { clients: SavedClient[] };
-            if (active) setSavedClients(data.clients ?? []);
-          }
-        } catch {
-          // Non-fatal
-        }
-      }
-    }
-
-    syncOnSignIn();
-    return () => {
-      active = false;
-    };
-  }, [isSignedIn, userLoaded, hydrated, refreshEntitlements]);
-
-  // Auto-save local draft whenever invoice changes
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorageAdapter.saveDraft(invoice).then(() => {
-      setLastSavedAt(new Date().toISOString());
-    });
-  }, [invoice, hydrated]);
-
-  // Debounced auto-sync of Business Profile to Postgres for signed-in users
-  useEffect(() => {
-    if (!hydrated || !isSignedIn) return;
-    const serialized = JSON.stringify(invoice.sender);
-    if (serialized === lastSyncedSenderRef.current) return;
-
-    if (profileSyncTimer.current) {
-      clearTimeout(profileSyncTimer.current);
-    }
-    profileSyncTimer.current = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/profile", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profile: invoice.sender }),
-        });
-        if (res.ok) {
-          lastSyncedSenderRef.current = serialized;
-        }
-      } catch {
-        // Ignore transient offline errors
-      }
-    }, 1200);
-
-    return () => {
-      if (profileSyncTimer.current) clearTimeout(profileSyncTimer.current);
-    };
-  }, [invoice.sender, hydrated, isSignedIn]);
-
-  function showToast(message: string, shareUrl?: string) {
-    setToast({ message, shareUrl });
-  }
-
-  function handlePrintOrDownload() {
-    const prevTitle = document.title;
-    const heading = getDocumentHeading(
-      invoice.documentType,
-      invoice.vatRegistered
-    );
-    const clientPart = invoice.client.name ? ` - ${invoice.client.name}` : "";
-    document.title = `${heading} ${invoice.documentNumber || "INV-001"}${clientPart}`;
-    window.print();
-    setTimeout(() => {
-      document.title = prevTitle;
-    }, 500);
-  }
-
-  async function handleSaveToCloud() {
-    if (!isSignedIn) {
-      setProModalFeature("CLOUD_SYNC");
-      return;
-    }
-    setSavingCloud(true);
-    try {
-      const res = await fetch("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoice }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        invoice?: Invoice;
-      };
-      if (res.status === 403 && data.code === "INVOICE_LIMIT_REACHED") {
-        setProModalFeature("INVOICE_LIMIT");
-        return;
-      }
-      if (!res.ok || !data.invoice) {
-        showToast(data.error ?? "Failed to save invoice to cloud.");
-        return;
-      }
-      setInvoice(data.invoice);
-      await refreshEntitlements();
-      showToast(
-        `Saved ${data.invoice.documentNumber} to your cloud account.`,
-        `/i/${data.invoice.id}`
-      );
-    } catch {
-      showToast("Unable to save invoice right now.");
-    } finally {
-      setSavingCloud(false);
-    }
-  }
-
-  async function handleOpenSavedDrawer() {
-    setDrawerOpen(true);
-    try {
-      const res = await fetch("/api/invoices");
-      if (res.ok) {
-        const data = (await res.json()) as {
-          invoices: SavedInvoiceSummary[];
-        };
-        setSavedInvoices(data.invoices ?? []);
-      }
-    } catch {
-      // Non-fatal
-    }
-  }
-
-  async function handleLoadSavedInvoice(id: string) {
-    try {
-      const res = await fetch(`/api/invoices/${id}`);
-      if (!res.ok) return;
-      const data = (await res.json()) as { invoice: Invoice };
-      if (data.invoice) {
-        setInvoice(data.invoice);
-        setDrawerOpen(false);
-        showToast(`Loaded ${data.invoice.documentNumber}`);
-      }
-    } catch {
-      showToast("Failed to load invoice.");
-    }
-  }
-
-  async function handleDeleteSavedInvoice(id: string) {
-    try {
-      const res = await fetch(`/api/invoices/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        setSavedInvoices((prev) => prev.filter((item) => item.id !== id));
-        await refreshEntitlements();
-      }
-    } catch {
-      // Non-fatal
-    }
-  }
-
-  async function handleSaveCurrentClient() {
-    if (!invoice.client.name.trim()) {
-      showToast("Enter a Client Name before saving to your directory.");
-      return;
-    }
-    try {
-      const res = await fetch("/api/clients", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ client: invoice.client }),
-      });
-      if (res.status === 403) {
-        setProModalFeature("CLIENT_DIRECTORY");
-        return;
-      }
-      if (res.ok) {
-        const data = (await res.json()) as { client: SavedClient };
-        setSavedClients((prev) => {
-          const exists = prev.some((c) => c.id === data.client.id);
-          return exists
-            ? prev.map((c) => (c.id === data.client.id ? data.client : c))
-            : [...prev, data.client];
-        });
-        showToast(`Saved "${data.client.name}" to Client Directory.`);
-      }
-    } catch {
-      showToast("Failed to save client.");
-    }
-  }
-
-  async function handleSendToClient() {
-    if (!isSignedIn || !entitlements?.canSendToClient) {
-      setProModalFeature("SEND_TO_CLIENT");
-      return;
-    }
-    setSendingClient(true);
-    try {
-      const res = await fetch("/api/invoices/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoice }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        invoice?: Invoice;
-        shareUrl?: string;
-        emailSent?: boolean;
-      };
-      if (res.status === 403) {
-        setProModalFeature("SEND_TO_CLIENT");
-        return;
-      }
-      if (!res.ok || !data.invoice) {
-        showToast(data.error ?? "Failed to send invoice.");
-        return;
-      }
-      setInvoice(data.invoice);
-      await refreshEntitlements();
-      showToast(
-        data.emailSent
-          ? `Sent to ${data.invoice.client.email} & hosted link ready!`
-          : "Hosted invoice link created & marked SENT!",
-        data.shareUrl
-      );
-    } catch {
-      showToast("Unable to send invoice right now.");
-    } finally {
-      setSendingClient(false);
-    }
-  }
-
-  function handleClearSample() {
-    setInvoice(createBlankInvoice());
-  }
-
-  function handleRestoreSample() {
-    setInvoice(createDefaultInvoice(todayISO()));
-  }
-
-  function handleDismissBanner() {
-    dismissBanner();
-    setBannerDismissed(true);
-  }
-
+export default function LandingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="min-h-screen bg-[#fafbfc] text-slate-900">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
       />
-      <Navbar
-        onDownloadPdf={handlePrintOrDownload}
-        onPrint={handlePrintOrDownload}
-        onOpenProModal={(feature) => setProModalFeature(feature)}
-        onSaveToCloud={handleSaveToCloud}
-        onOpenSavedDrawer={handleOpenSavedDrawer}
-        onSendToClient={handleSendToClient}
-        savingCloud={savingCloud}
-        sendingClient={sendingClient}
-        entitlements={entitlements}
-        lastSavedAt={lastSavedAt}
-      />
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className="no-print fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xl">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-          <div className="flex-1 text-xs text-slate-800">
-            <p className="font-semibold">{toast.message}</p>
-            {toast.shareUrl && (
-              <a
-                href={toast.shareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-flex items-center gap-1 font-semibold text-[#0284c7] hover:underline"
-              >
-                <span>Open Hosted Invoice</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-            className="text-slate-400 hover:text-slate-600"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link href="/" className="shrink-0">
+            <RobQTechLogo showSubtext={false} />
+          </Link>
 
-      {/* Mobile Tabbed Toggle */}
-      <div className="no-print sticky top-16 z-20 border-b border-slate-200 bg-white px-4 py-2 lg:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setMobileTab("edit")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${mobileTab === "edit"
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-600"
-              }`}
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            <span>Edit Invoice</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileTab("preview")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${mobileTab === "preview"
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-600"
-              }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>Live A4 Preview</span>
-          </button>
-        </div>
-      </div>
+          <nav className="hidden items-center gap-6 text-xs font-semibold text-slate-600 md:flex">
+            <a href="#features" className="hover:text-slate-900">
+              Features
+            </a>
+            <a href="#how-it-works" className="hover:text-slate-900">
+              How It Works
+            </a>
+            <a href="#pricing" className="hover:text-slate-900">
+              Pricing
+            </a>
+            <Link href="/app" className="text-[#0369a1] hover:underline">
+              Free Invoice Tool
+            </Link>
+          </nav>
 
-      {/* Main Split-Screen Workspace */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 lg:grid lg:grid-cols-12 print:block print:max-w-none">
-        {/* Left Panel: Editor */}
-        <div
-          className={`no-print border-r border-slate-200 bg-slate-50/70 px-4 py-5 sm:px-6 lg:col-span-5 xl:col-span-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
-            }`}
-        >
-          <InvoiceEditor
-            invoice={invoice}
-            onChange={setInvoice}
-            onClearSample={handleClearSample}
-            onRestoreSample={handleRestoreSample}
-            onOpenProModal={(feature) => setProModalFeature(feature)}
-            entitlements={entitlements}
-            savedClients={savedClients}
-            onSaveCurrentClient={handleSaveCurrentClient}
-            bannerDismissed={bannerDismissed}
-            onDismissBanner={handleDismissBanner}
-          />
-        </div>
-
-        {/* Right Panel: Live A4 Preview */}
-        <div
-          className={`print-only-container preview-stage-bg px-4 py-6 sm:px-6 lg:col-span-7 xl:col-span-7 ${mobileTab === "preview" ? "block" : "hidden lg:block"
-            }`}
-        >
-          <div className="lg:sticky lg:top-20">
-            <div className="no-print mb-3 flex items-center justify-between px-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Live A4 Print / PDF Preview (210mm &times; 297mm)
-              </span>
-              <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
-                {invoice.vatRegistered
-                  ? "SARS 15% VAT Active"
-                  : "Non-VAT Mode"}
-              </span>
-            </div>
-            <InvoicePreview invoice={invoice} />
-          </div>
-        </div>
-      </main>
-
-      {/* Saved Invoices Slide-Over Drawer */}
-      {drawerOpen && (
-        <div className="no-print fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
-          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Cloud-Saved Invoices
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {entitlements?.plan === "FREE"
-                    ? `Free Plan: ${entitlements.savedInvoiceCount} of ${entitlements.maxFreeInvoices} used`
-                    : `${entitlements?.plan ?? "PRO"} Plan: Unlimited storage`}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              {savedInvoices.length === 0 ? (
-                <p className="py-12 text-center text-xs text-slate-500">
-                  No cloud-saved invoices yet. Click <strong>Save</strong> in
-                  the navbar to store your current draft.
-                </p>
-              ) : (
-                savedInvoices.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:border-slate-300"
+          <div className="flex items-center gap-2">
+            <Suspense fallback={null}>
+              <Show when="signed-out">
+                <SignInButton mode="modal" forceRedirectUrl="/app">
+                  <button
+                    type="button"
+                    className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                   >
+                    Log in
+                  </button>
+                </SignInButton>
+                <SignUpButton mode="modal" forceRedirectUrl="/app">
+                  <button
+                    type="button"
+                    className="rounded-lg bg-[#0284c7] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#0369a1]"
+                  >
+                    Start free
+                  </button>
+                </SignUpButton>
+              </Show>
+              <Show when="signed-in">
+                <Link
+                  href="/dashboard"
+                  className="hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex"
+                >
+                  Dashboard
+                </Link>
+                <Link
+                  href="/app"
+                  className="rounded-lg bg-[#0284c7] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#0369a1]"
+                >
+                  Open Workspace
+                </Link>
+                <UserButton />
+              </Show>
+            </Suspense>
+          </div>
+        </div>
+      </header>
+
+      {/* Split Hero Section */}
+      <section className="mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 lg:pt-20">
+        <div className="grid items-center gap-12 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
+              Invoice &amp; Collections Software for South African Businesses
+            </p>
+            <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl lg:leading-[1.08]">
+              Invoicing software that gets South African businesses paid.
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
+              Invoices your clients actually open. RobQTech Billing sends A4
+              PDFs on WhatsApp or email, captures client details with a link,
+              and chases overdue invoices automatically. Free plan includes 5
+              cloud invoices. Standard is R29.99/mo, Pro is R89.99/mo with a
+              7-day free trial.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Suspense fallback={null}>
+                <Show when="signed-out">
+                  <SignUpButton mode="modal" forceRedirectUrl="/app">
                     <button
                       type="button"
-                      onClick={() => handleLoadSavedInvoice(item.id)}
-                      className="flex-1 text-left"
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0369a1]"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-900">
-                          {item.documentNumber}
-                        </span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {item.status}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-600">
-                        {item.clientName || "Unnamed Client"}
-                      </p>
-                      <p className="mt-0.5 font-mono text-xs font-semibold text-[#065f46]">
-                        {formatCurrency(item.total, item.currency)}
-                      </p>
+                      <span>Start 7-day free trial</span>
+                      <ArrowRight className="h-4 w-4" />
                     </button>
+                  </SignUpButton>
+                </Show>
+                <Show when="signed-in">
+                  <Link
+                    href="/app"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0369a1]"
+                  >
+                    <span>Open Invoice Workspace</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Show>
+              </Suspense>
 
-                    <div className="flex items-center gap-1">
-                      <a
-                        href={`/i/${item.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Open hosted invoice"
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0284c7]"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSavedInvoice(item.id)}
-                        title="Delete saved invoice"
-                        className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+              <Link
+                href="/app"
+                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
+              >
+                Make an invoice, no account
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <HeroMiniInvoice />
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works */}
+      <section
+        id="how-it-works"
+        className="border-t border-slate-200 bg-white py-16"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
+            How It Works
+          </p>
+          <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            From WhatsApp message to paid invoice in 4 steps.
+          </h2>
+
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {HOW_IT_WORKS.map((item) => (
+              <div
+                key={item.step}
+                className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5"
+              >
+                <span className="font-mono text-xs font-bold text-[#0284c7]">
+                  {item.step}
+                </span>
+                <h3 className="mt-2 text-sm font-bold text-slate-900">
+                  {item.title}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  {item.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Features */}
+      <section id="features" className="border-t border-slate-200 py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#065f46]">
+            Built for South Africa
+          </p>
+          <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Less typing. Faster collections.
+          </h2>
+
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div
+                  key={f.title}
+                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-[#0284c7]">
+                    <Icon className="h-4 w-4" />
                   </div>
-                ))
-              )}
+                  <h3 className="mt-3 text-sm font-bold text-slate-900">
+                    {f.title}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    {f.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section
+        id="pricing"
+        className="border-t border-slate-200 bg-white py-16"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-xl">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
+              Simple ZAR Pricing
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+              Start free. Upgrade only when it pays for itself.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {/* Free */}
+            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Free</h3>
+                <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
+                  R0
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  For solo freelancers getting started
+                </p>
+                <ul className="mt-5 space-y-2.5 text-xs text-slate-600">
+                  <li className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-slate-400" />
+                    <span>Unlimited A4 PDF &amp; WhatsApp exports</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-slate-400" />
+                    <span>15% SARS VAT &amp; EFT/PayShap block</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-slate-400" />
+                    <span>Business Profile cloud sync</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-slate-400" />
+                    <span>Up to 5 cloud-saved invoices</span>
+                  </li>
+                </ul>
+              </div>
+              <Link
+                href="/app"
+                className="mt-6 inline-flex w-full items-center justify-center rounded-xl border border-slate-300 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+              >
+                Start Free
+              </Link>
+            </div>
+
+            {/* Standard */}
+            <div className="flex flex-col justify-between rounded-2xl border-2 border-[#0284c7] bg-sky-50/25 p-6">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Standard</h3>
+                <p className="mt-2 font-mono text-3xl font-extrabold text-[#0369a1]">
+                  R29.99
+                  <span className="text-xs font-medium text-slate-500">/mo</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  White-label PDFs &amp; client directory
+                </p>
+                <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-800">
+                  <li className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <span>Unlimited cloud-saved invoices</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <span>Client Directory &amp; Intake Links</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <span>Remove RobQTech branding footer</span>
+                  </li>
+                </ul>
+              </div>
+              <Link
+                href="/app"
+                className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#0284c7] py-2.5 text-xs font-bold text-white hover:bg-[#0369a1]"
+              >
+                Choose Standard — R29.99/mo
+              </Link>
+            </div>
+
+            {/* Pro */}
+            <div className="relative flex flex-col justify-between rounded-2xl border-2 border-[#065f46] bg-emerald-50/25 p-6">
+              <span className="absolute -top-3 right-5 rounded-full bg-[#065f46] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                7-Day Free Trial
+              </span>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Pro</h3>
+                <p className="mt-2 font-mono text-3xl font-extrabold text-[#065f46]">
+                  R89.99
+                  <span className="text-xs font-medium text-slate-500">/mo</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Full automation &amp; receivables tracking
+                </p>
+                <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-800">
+                  <li className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <span>Everything in Standard</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <span>Automated email delivery &amp; /i/[id] links</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <span>Daily automated overdue follow-up emails</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <span>Embedded Pay Now links &amp; Custom Domain</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <span>External Platform REST API Keys</span>
+                  </li>
+                </ul>
+              </div>
+              <Link
+                href="/app"
+                className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#065f46] py-2.5 text-xs font-bold text-white hover:bg-[#047857]"
+              >
+                Start 7-Day Free Pro Trial
+              </Link>
             </div>
           </div>
         </div>
-      )}
+      </section>
 
-      <ProModal
-        isOpen={proModalFeature !== null}
-        featureKey={proModalFeature}
-        currentPlan={entitlements?.plan ?? "FREE"}
-        onClose={() => setProModalFeature(null)}
-      />
+      {/* Footer */}
+      <footer className="border-t border-slate-200 bg-slate-50 py-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:px-6">
+          <span>
+            &copy; 2026 RobQTech Billing &bull; Built by{" "}
+            <a
+              href="https://robqtech.co.za"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-slate-700 hover:underline"
+            >
+              RobQTech Solutions
+            </a>
+          </span>
+          <div className="flex items-center gap-4">
+            <Link href="/app" className="hover:text-slate-900">
+              Invoice Tool
+            </Link>
+            <Link href="/dashboard" className="hover:text-slate-900">
+              Dashboard
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

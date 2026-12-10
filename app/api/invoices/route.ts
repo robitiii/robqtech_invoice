@@ -101,12 +101,13 @@ export async function POST(req: NextRequest) {
     const totals = calculateInvoiceTotals(finalInvoice);
     const totalCents = Math.round(totals.total * 100);
     const payload = JSON.stringify(finalInvoice);
+    const dueDate = finalInvoice.dueDate || null;
 
     await sql`
       INSERT INTO invoices (
         id, user_id, document_number, document_type, status,
         client_name, client_email, currency, total_cents,
-        payload_json, payment_link_url, updated_at
+        payload_json, payment_link_url, due_date, updated_at
       )
       VALUES (
         ${invoiceId},
@@ -120,6 +121,7 @@ export async function POST(req: NextRequest) {
         ${totalCents},
         ${payload}::jsonb,
         ${finalInvoice.payNowEnabled ? finalInvoice.payNowUrl || null : null},
+        ${dueDate}::date,
         NOW()
       )
       ON CONFLICT (id)
@@ -133,6 +135,7 @@ export async function POST(req: NextRequest) {
         total_cents = EXCLUDED.total_cents,
         payload_json = EXCLUDED.payload_json,
         payment_link_url = EXCLUDED.payment_link_url,
+        due_date = EXCLUDED.due_date,
         updated_at = NOW()
     `;
 

@@ -29,7 +29,7 @@ async function HostedInvoiceContent({
           This invoice link may have expired or been removed by the sender.
         </p>
         <Link
-          href="/"
+          href="/app"
           className="mt-5 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0284c7]"
         >
           Create an Invoice with RobQTech Billing

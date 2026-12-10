@@ -13,12 +13,16 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
-import { ProFeatureKey, UserPlan } from "@/types/invoice";
+import { ProFeatureKey, UserEntitlements, UserPlan } from "@/types/invoice";
 
 interface ProModalProps {
   isOpen: boolean;
   featureKey: ProFeatureKey | null;
   currentPlan?: UserPlan;
+  hasUsedTrial?: boolean;
+  isTrialing?: boolean;
+  trialDaysLeft?: number;
+  onTrialStarted?: (entitlements: UserEntitlements) => void;
   onClose: () => void;
 }
 
@@ -96,21 +100,52 @@ export function ProModal({
   isOpen,
   featureKey,
   currentPlan = "FREE",
+  hasUsedTrial = false,
+  isTrialing = false,
+  trialDaysLeft = 0,
+  onTrialStarted,
   onClose,
 }: ProModalProps) {
   const [loadingPlan, setLoadingPlan] = useState<"STANDARD" | "PRO" | null>(
     null
   );
+  const [loadingTrial, setLoadingTrial] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const copy = FEATURE_COPY[featureKey ?? "UPGRADE_CTA"];
 
+  async function handleStartTrial() {
+    setLoadingTrial(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/trial", { method: "POST" });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        entitlements?: UserEntitlements;
+        error?: string;
+      };
+      if (res.status === 401) {
+        setFeedback("Sign in first using the button below to activate your 7-day free trial.");
+        return;
+      }
+      if (!res.ok || !data.entitlements) {
+        setFeedback(data.error ?? "Unable to start free trial.");
+        return;
+      }
+      onTrialStarted?.(data.entitlements);
+    } catch {
+      setFeedback("Unable to start trial right now. Please try again.");
+    } finally {
+      setLoadingTrial(false);
+    }
+  }
+
   async function handleCheckout(targetPlan: "STANDARD" | "PRO") {
     setLoadingPlan(targetPlan);
     setFeedback(null);
-    const amountZar = targetPlan === "STANDARD" ? 79 : 149;
+    const amountZar = targetPlan === "STANDARD" ? 29.99 : 89.99;
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -233,7 +268,7 @@ export function ProModal({
               <div className="flex items-baseline justify-between">
                 <h3 className="text-sm font-bold text-slate-900">Standard</h3>
                 <div className="text-right">
-                  <span className="text-lg font-bold text-[#0369a1]">R79</span>
+                  <span className="text-lg font-bold text-[#0369a1]">R29.99</span>
                   <span className="text-xs text-slate-500">/mo</span>
                 </div>
               </div>
@@ -267,7 +302,7 @@ export function ProModal({
                 <span>
                   {currentPlan === "STANDARD"
                     ? "Current Plan"
-                    : "Choose Standard — R79/mo"}
+                    : "Choose Standard — R29.99/mo"}
                 </span>
               </button>
             </div>
@@ -288,7 +323,7 @@ export function ProModal({
               <div className="flex items-baseline justify-between">
                 <h3 className="text-sm font-bold text-slate-900">Pro</h3>
                 <div className="text-right">
-                  <span className="text-lg font-bold text-[#065f46]">R149</span>
+                  <span className="text-lg font-bold text-[#065f46]">R89.99</span>
                   <span className="text-xs text-slate-500">/mo</span>
                 </div>
               </div>
@@ -307,12 +342,34 @@ export function ProModal({
                 ))}
               </ul>
             </div>
-            <div className="mt-5 pt-3 border-t border-slate-100">
+            <div className="mt-5 pt-3 border-t border-slate-100 space-y-2">
+              {!hasUsedTrial && currentPlan === "FREE" && (
+                <button
+                  type="button"
+                  onClick={handleStartTrial}
+                  disabled={loadingTrial}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#065f46] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#047857] disabled:opacity-60"
+                >
+                  {loadingTrial ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  <span>Start 7-Day Free Trial (No Card)</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleCheckout("PRO")}
-                disabled={loadingPlan !== null || currentPlan === "PRO"}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#065f46] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#047857] disabled:opacity-60"
+                disabled={
+                  loadingPlan !== null ||
+                  (currentPlan === "PRO" && !isTrialing)
+                }
+                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                  !hasUsedTrial && currentPlan === "FREE"
+                    ? "border border-[#065f46]/30 bg-white text-[#065f46] hover:bg-emerald-50"
+                    : "bg-[#065f46] text-white shadow-sm hover:bg-[#047857]"
+                }`}
               >
                 {loadingPlan === "PRO" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -320,9 +377,11 @@ export function ProModal({
                   <ArrowRight className="h-3.5 w-3.5" />
                 )}
                 <span>
-                  {currentPlan === "PRO"
-                    ? "Current Plan"
-                    : "Upgrade to Pro — R149/mo"}
+                  {currentPlan === "PRO" && isTrialing
+                    ? `Trial Active (${trialDaysLeft}d left) — Subscribe R89.99/mo`
+                    : currentPlan === "PRO"
+                      ? "Current Plan"
+                      : "Subscribe Pro — R89.99/mo"}
                 </span>
               </button>
             </div>

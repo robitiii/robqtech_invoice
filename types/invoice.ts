@@ -34,6 +34,7 @@ export interface BusinessProfile {
   branchCode: string;
   payShapId: string;
   showEftDetails: boolean;
+  customDomain?: string;
 }
 
 export interface ClientDetails {
@@ -91,6 +92,10 @@ export interface UserEntitlements {
   canUseClientDirectory: boolean;
   canSendToClient: boolean;
   canEmbedPayNow: boolean;
+  isTrialing: boolean;
+  trialEndsAt: string | null;
+  trialDaysLeft: number;
+  hasUsedTrial: boolean;
 }
 
 export interface SavedInvoiceSummary {
@@ -111,6 +116,15 @@ export interface SavedClient {
   phone: string;
   address: string;
   vatNumber: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  clientId: string | null;
+  read: boolean;
+  createdAt: string;
 }
 
 export interface InvoiceTotals {

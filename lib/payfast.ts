@@ -81,8 +81,8 @@ export function buildPayFastSubscription({
   const fields: Record<string, string> = {
     merchant_id: merchantId,
     merchant_key: merchantKey,
-    return_url: `${origin}/?checkout=success`,
-    cancel_url: `${origin}/?checkout=cancelled`,
+    return_url: `${origin}/app?checkout=success`,
+    cancel_url: `${origin}/app?checkout=cancelled`,
     notify_url: `${origin}/api/webhooks/payfast`,
     ...(email ? { email_address: email } : {}),
     m_payment_id: `rqt_${plan.toLowerCase()}_${Date.now()}`,

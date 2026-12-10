@@ -1,0 +1,732 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useUser } from "@clerk/nextjs";
+import {
+  CheckCircle2,
+  Edit3,
+  ExternalLink,
+  Eye,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { GuidedWizard } from "@/components/GuidedWizard";
+import { InvoiceEditor } from "@/components/InvoiceEditor";
+import { InvoicePreview } from "@/components/InvoicePreview";
+import { ProModal } from "@/components/ProModal";
+import {
+  createBlankInvoice,
+  createDefaultInvoice,
+  formatCurrency,
+  getDocumentHeading,
+  todayISO,
+} from "@/lib/invoice-utils";
+import {
+  dismissBanner,
+  isBannerDismissed,
+  localStorageAdapter,
+} from "@/lib/storage";
+import {
+  buildPdfFilename,
+  generateA4PdfFile,
+  triggerPdfDownload,
+} from "@/lib/pdf-export";
+import {
+  buildWhatsAppPlainText,
+  buildWhatsAppShareUrl,
+} from "@/lib/smart-parse";
+import {
+  AppNotification,
+  BusinessProfile,
+  Invoice,
+  ProFeatureKey,
+  SavedClient,
+  SavedInvoiceSummary,
+  UserEntitlements,
+} from "@/types/invoice";
+
+export default function WorkspacePage() {
+  const { isSignedIn, isLoaded: userLoaded } = useUser();
+
+  const [invoice, setInvoice] = useState<Invoice>(() =>
+    createBlankInvoice("2026-01-15")
+  );
+  const [hydrated, setHydrated] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [editorMode, setEditorMode] = useState<"guided" | "full">("guided");
+  const [proModalFeature, setProModalFeature] =
+    useState<ProFeatureKey | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  const [entitlements, setEntitlements] = useState<UserEntitlements | null>(
+    null
+  );
+  const [savedClients, setSavedClients] = useState<SavedClient[]>([]);
+  const [savedInvoices, setSavedInvoices] = useState<SavedInvoiceSummary[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [savingCloud, setSavingCloud] = useState(false);
+  const [sendingClient, setSendingClient] = useState(false);
+  const [sharingWhatsApp, setSharingWhatsApp] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    shareUrl?: string;
+  } | null>(null);
+
+  const profileSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncedSenderRef = useRef<string>("");
+
+  // Load persisted local draft on mount
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      const saved = await localStorageAdapter.loadDraft();
+      if (!active) return;
+      setInvoice(saved);
+      setBannerDismissed(isBannerDismissed());
+      setHydrated(true);
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const refreshEntitlements = useCallback(async () => {
+    try {
+      const res = await fetch("/api/entitlements");
+      if (!res.ok) return null;
+      const data = (await res.json()) as UserEntitlements;
+      setEntitlements(data);
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Load cloud profile, entitlements, and client directory when signed in
+  useEffect(() => {
+    if (!userLoaded || !hydrated) return;
+    if (!isSignedIn) {
+      setEntitlements(null);
+      setSavedClients([]);
+      return;
+    }
+
+    let active = true;
+    async function syncOnSignIn() {
+      const ent = await refreshEntitlements();
+      if (!active) return;
+
+      // Sync Business Profile for all signed-in users (Free, Standard, Pro)
+      try {
+        const profRes = await fetch("/api/profile");
+        if (profRes.ok) {
+          const data = (await profRes.json()) as {
+            profile: BusinessProfile | null;
+          };
+          if (active && data.profile && data.profile.name) {
+            lastSyncedSenderRef.current = JSON.stringify(data.profile);
+            setInvoice((prev) => ({
+              ...prev,
+              sender: { ...prev.sender, ...data.profile },
+            }));
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+
+      if (ent?.canUseClientDirectory) {
+        try {
+          const cliRes = await fetch("/api/clients");
+          if (cliRes.ok) {
+            const data = (await cliRes.json()) as { clients: SavedClient[] };
+            if (active) setSavedClients(data.clients ?? []);
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      try {
+        const notifRes = await fetch("/api/notifications");
+        if (notifRes.ok) {
+          const data = (await notifRes.json()) as {
+            notifications: AppNotification[];
+          };
+          if (active) setNotifications(data.notifications ?? []);
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    syncOnSignIn();
+    return () => {
+      active = false;
+    };
+  }, [isSignedIn, userLoaded, hydrated, refreshEntitlements]);
+
+  // Auto-save local draft whenever invoice changes
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorageAdapter.saveDraft(invoice).then(() => {
+      setLastSavedAt(new Date().toISOString());
+    });
+  }, [invoice, hydrated]);
+
+  // Debounced auto-sync of Business Profile to Postgres for signed-in users
+  useEffect(() => {
+    if (!hydrated || !isSignedIn) return;
+    const serialized = JSON.stringify(invoice.sender);
+    if (serialized === lastSyncedSenderRef.current) return;
+
+    if (profileSyncTimer.current) {
+      clearTimeout(profileSyncTimer.current);
+    }
+    profileSyncTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/profile", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile: invoice.sender }),
+        });
+        if (res.ok) {
+          lastSyncedSenderRef.current = serialized;
+        }
+      } catch {
+        // Ignore transient offline errors
+      }
+    }, 1200);
+
+    return () => {
+      if (profileSyncTimer.current) clearTimeout(profileSyncTimer.current);
+    };
+  }, [invoice.sender, hydrated, isSignedIn]);
+
+  function showToast(message: string, shareUrl?: string) {
+    setToast({ message, shareUrl });
+  }
+
+  function handlePrintOrDownload() {
+    const prevTitle = document.title;
+    const heading = getDocumentHeading(
+      invoice.documentType,
+      invoice.vatRegistered
+    );
+    const clientPart = invoice.client.name ? ` - ${invoice.client.name}` : "";
+    document.title = `${heading} ${invoice.documentNumber || "INV-001"}${clientPart}`;
+    window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+    }, 500);
+  }
+
+  async function handleDownloadPdf() {
+    try {
+      const filename = buildPdfFilename(invoice);
+      const pdfFile = await generateA4PdfFile(filename);
+      triggerPdfDownload(pdfFile);
+      showToast(`Downloaded ${filename}`);
+    } catch {
+      handlePrintOrDownload();
+    }
+  }
+
+  async function handleShareWhatsApp() {
+    setSharingWhatsApp(true);
+    try {
+      const hostedUrl =
+        invoice.id && invoice.id !== "draft-default"
+          ? `${window.location.origin}/i/${invoice.id}`
+          : null;
+      const filename = buildPdfFilename(invoice);
+      const pdfFile = await generateA4PdfFile(filename);
+      const text = buildWhatsAppPlainText(invoice, hostedUrl);
+
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [pdfFile] })
+      ) {
+        await navigator.share({
+          files: [pdfFile],
+          title: filename.replace(/\.pdf$/i, ""),
+          text,
+        });
+        return;
+      }
+
+      // Desktop fallback: download A4 PDF + open WhatsApp with message
+      triggerPdfDownload(pdfFile);
+      const waUrl = buildWhatsAppShareUrl(invoice, hostedUrl);
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+      showToast(
+        `Downloaded ${filename} — attach it in the WhatsApp chat that just opened.`
+      );
+    } catch {
+      const hostedUrl =
+        invoice.id && invoice.id !== "draft-default"
+          ? `${window.location.origin}/i/${invoice.id}`
+          : null;
+      window.open(
+        buildWhatsAppShareUrl(invoice, hostedUrl),
+        "_blank",
+        "noopener,noreferrer"
+      );
+    } finally {
+      setSharingWhatsApp(false);
+    }
+  }
+
+  async function handleSaveToCloud() {
+    if (!isSignedIn) {
+      setProModalFeature("CLOUD_SYNC");
+      return;
+    }
+    setSavingCloud(true);
+    try {
+      const res = await fetch("/api/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        invoice?: Invoice;
+      };
+      if (res.status === 403 && data.code === "INVOICE_LIMIT_REACHED") {
+        setProModalFeature("INVOICE_LIMIT");
+        return;
+      }
+      if (!res.ok || !data.invoice) {
+        showToast(data.error ?? "Failed to save invoice to cloud.");
+        return;
+      }
+      setInvoice(data.invoice);
+      await refreshEntitlements();
+      showToast(
+        `Saved ${data.invoice.documentNumber} to your cloud account.`,
+        `/i/${data.invoice.id}`
+      );
+    } catch {
+      showToast("Unable to save invoice right now.");
+    } finally {
+      setSavingCloud(false);
+    }
+  }
+
+  async function handleOpenSavedDrawer() {
+    setDrawerOpen(true);
+    try {
+      const res = await fetch("/api/invoices");
+      if (res.ok) {
+        const data = (await res.json()) as {
+          invoices: SavedInvoiceSummary[];
+        };
+        setSavedInvoices(data.invoices ?? []);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function handleLoadSavedInvoice(id: string) {
+    try {
+      const res = await fetch(`/api/invoices/${id}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { invoice: Invoice };
+      if (data.invoice) {
+        setInvoice(data.invoice);
+        setDrawerOpen(false);
+        showToast(`Loaded ${data.invoice.documentNumber}`);
+      }
+    } catch {
+      showToast("Failed to load invoice.");
+    }
+  }
+
+  async function handleDeleteSavedInvoice(id: string) {
+    try {
+      const res = await fetch(`/api/invoices/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setSavedInvoices((prev) => prev.filter((item) => item.id !== id));
+        await refreshEntitlements();
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function handleSaveCurrentClient() {
+    if (!invoice.client.name.trim()) {
+      showToast("Enter a Client Name before saving to your directory.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: invoice.client }),
+      });
+      if (res.status === 403) {
+        setProModalFeature("CLIENT_DIRECTORY");
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as { client: SavedClient };
+        setSavedClients((prev) => {
+          const exists = prev.some((c) => c.id === data.client.id);
+          return exists
+            ? prev.map((c) => (c.id === data.client.id ? data.client : c))
+            : [...prev, data.client];
+        });
+        showToast(`Saved "${data.client.name}" to Client Directory.`);
+      }
+    } catch {
+      showToast("Failed to save client.");
+    }
+  }
+
+  async function handleSendToClient() {
+    if (!isSignedIn || !entitlements?.canSendToClient) {
+      setProModalFeature("SEND_TO_CLIENT");
+      return;
+    }
+    setSendingClient(true);
+    try {
+      const res = await fetch("/api/invoices/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        invoice?: Invoice;
+        shareUrl?: string;
+        emailSent?: boolean;
+      };
+      if (res.status === 403) {
+        setProModalFeature("SEND_TO_CLIENT");
+        return;
+      }
+      if (!res.ok || !data.invoice) {
+        showToast(data.error ?? "Failed to send invoice.");
+        return;
+      }
+      setInvoice(data.invoice);
+      await refreshEntitlements();
+      showToast(
+        data.emailSent
+          ? `Sent to ${data.invoice.client.email} & hosted link ready!`
+          : "Hosted invoice link created & marked SENT!",
+        data.shareUrl
+      );
+    } catch {
+      showToast("Unable to send invoice right now.");
+    } finally {
+      setSendingClient(false);
+    }
+  }
+
+  function handleClearSample() {
+    setInvoice(createBlankInvoice());
+  }
+
+  function handleRestoreSample() {
+    setInvoice(createDefaultInvoice(todayISO()));
+  }
+
+  function handleDismissBanner() {
+    dismissBanner();
+    setBannerDismissed(true);
+  }
+
+  async function handleMarkNotificationsRead() {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await fetch("/api/notifications", { method: "PATCH" });
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  function handleSelectNotificationClient(clientId: string) {
+    const picked = savedClients.find((c) => c.id === clientId);
+    if (!picked) {
+      showToast("Client saved in your directory.");
+      return;
+    }
+    setInvoice((prev) => ({
+      ...prev,
+      client: {
+        name: picked.name,
+        email: picked.email,
+        phone: picked.phone,
+        address: picked.address,
+        vatNumber: picked.vatNumber,
+      },
+    }));
+    showToast(`Loaded ${picked.name} into this invoice.`);
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50">
+      <Navbar
+        onDownloadPdf={handleDownloadPdf}
+        onPrint={handlePrintOrDownload}
+        onOpenProModal={(feature) => setProModalFeature(feature)}
+        onSaveToCloud={handleSaveToCloud}
+        onOpenSavedDrawer={handleOpenSavedDrawer}
+        onSendToClient={handleSendToClient}
+        savingCloud={savingCloud}
+        sendingClient={sendingClient}
+        entitlements={entitlements}
+        notifications={notifications}
+        onMarkNotificationsRead={handleMarkNotificationsRead}
+        onSelectNotificationClient={handleSelectNotificationClient}
+        lastSavedAt={lastSavedAt}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="no-print fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xl">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <div className="flex-1 text-xs text-slate-800">
+            <p className="font-semibold">{toast.message}</p>
+            {toast.shareUrl && (
+              <a
+                href={toast.shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-flex items-center gap-1 font-semibold text-[#0284c7] hover:underline"
+              >
+                <span>Open Hosted Invoice</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="text-slate-400 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Tabbed Toggle */}
+      <div className="no-print sticky top-16 z-20 border-b border-slate-200 bg-white px-4 py-2 lg:hidden">
+        <div className="mx-auto grid max-w-md grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setMobileTab("edit")}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${mobileTab === "edit"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600"
+              }`}
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+            <span>Edit Invoice</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab("preview")}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${mobileTab === "preview"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600"
+              }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Live A4 Preview</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Split-Screen Workspace */}
+      <main className="mx-auto w-full max-w-[1600px] flex-1 lg:grid lg:grid-cols-12 print:block print:max-w-none">
+        {/* Left Panel: Editor */}
+        <div
+          className={`no-print border-r border-slate-200 bg-slate-50/70 px-4 py-5 sm:px-6 lg:col-span-5 xl:col-span-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
+            }`}
+        >
+          {editorMode === "guided" ? (
+            <GuidedWizard
+              invoice={invoice}
+              onChange={setInvoice}
+              onSwitchToFullEditor={() => setEditorMode("full")}
+              onDownloadPdf={handleDownloadPdf}
+              onShareWhatsApp={handleShareWhatsApp}
+              onSendToClient={handleSendToClient}
+              onSaveToCloud={handleSaveToCloud}
+              onSaveCurrentClient={handleSaveCurrentClient}
+              onOpenProModal={(feature) => setProModalFeature(feature)}
+              entitlements={entitlements}
+              savedClients={savedClients}
+              sendingClient={sendingClient}
+              savingCloud={savingCloud}
+              sharingWhatsApp={sharingWhatsApp}
+            />
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2 shadow-xs">
+                <span className="text-xs font-semibold text-slate-600">
+                  Full Editor Mode
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditorMode("guided")}
+                  className="rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-[#0369a1] ring-1 ring-sky-200 hover:bg-sky-100"
+                >
+                  Switch to Quick 4-Step Mode
+                </button>
+              </div>
+              <InvoiceEditor
+                invoice={invoice}
+                onChange={setInvoice}
+                onClearSample={handleClearSample}
+                onRestoreSample={handleRestoreSample}
+                onOpenProModal={(feature) => setProModalFeature(feature)}
+                entitlements={entitlements}
+                savedClients={savedClients}
+                onSaveCurrentClient={handleSaveCurrentClient}
+                bannerDismissed={bannerDismissed}
+                onDismissBanner={handleDismissBanner}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Right Panel: Live A4 Preview */}
+        <div
+          className={`print-only-container preview-stage-bg px-4 py-6 sm:px-6 lg:col-span-7 xl:col-span-7 ${mobileTab === "preview"
+              ? "block"
+              : "fixed -left-[9999px] top-0 pointer-events-none opacity-0 lg:static lg:pointer-events-auto lg:opacity-100 lg:block"
+            }`}
+        >
+          <div className="lg:sticky lg:top-20">
+            <div className="no-print mb-3 flex items-center justify-between px-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Live A4 Print / PDF Preview (210mm &times; 297mm)
+              </span>
+              <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+                {invoice.vatRegistered
+                  ? "SARS 15% VAT Active"
+                  : "Non-VAT Mode"}
+              </span>
+            </div>
+            <InvoicePreview invoice={invoice} />
+          </div>
+        </div>
+      </main>
+
+      {/* Saved Invoices Slide-Over Drawer */}
+      {drawerOpen && (
+        <div className="no-print fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
+          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Cloud-Saved Invoices
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {entitlements?.plan === "FREE"
+                    ? `Free Plan: ${entitlements.savedInvoiceCount} of ${entitlements.maxFreeInvoices} used`
+                    : `${entitlements?.plan ?? "PRO"} Plan: Unlimited storage`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {savedInvoices.length === 0 ? (
+                <p className="py-12 text-center text-xs text-slate-500">
+                  No cloud-saved invoices yet. Click <strong>Save</strong> in
+                  the navbar to store your current draft.
+                </p>
+              ) : (
+                savedInvoices.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:border-slate-300"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleLoadSavedInvoice(item.id)}
+                      className="flex-1 text-left"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-900">
+                          {item.documentNumber}
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {item.status}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {item.clientName || "Unnamed Client"}
+                      </p>
+                      <p className="mt-0.5 font-mono text-xs font-semibold text-[#065f46]">
+                        {formatCurrency(item.total, item.currency)}
+                      </p>
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      <a
+                        href={`/i/${item.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open hosted invoice"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0284c7]"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSavedInvoice(item.id)}
+                        title="Delete saved invoice"
+                        className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ProModal
+        isOpen={proModalFeature !== null}
+        featureKey={proModalFeature}
+        currentPlan={entitlements?.plan ?? "FREE"}
+        hasUsedTrial={entitlements?.hasUsedTrial ?? false}
+        isTrialing={entitlements?.isTrialing ?? false}
+        trialDaysLeft={entitlements?.trialDaysLeft ?? 0}
+        onTrialStarted={(nextEnt) => {
+          setEntitlements(nextEnt);
+          setProModalFeature(null);
+          showToast("Your 7-day Pro free trial is active!");
+        }}
+        onClose={() => setProModalFeature(null)}
+      />
+    </div>
+  );
+}

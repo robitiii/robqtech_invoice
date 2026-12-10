@@ -214,10 +214,10 @@ export function createDefaultInvoice(issueDateOverride?: string): Invoice {
   };
 }
 
-export function createBlankInvoice(): Invoice {
-  const issue = todayISO();
+export function createBlankInvoice(issueDateOverride?: string): Invoice {
+  const issue = issueDateOverride ?? todayISO();
   return {
-    id: `inv-${Date.now()}`,
+    id: "draft-default",
     documentType: "INVOICE",
     status: "DRAFT",
     documentNumber: "INV-001",
@@ -251,7 +251,7 @@ export function createBlankInvoice(): Invoice {
     },
     items: [
       {
-        id: `item-${Date.now()}`,
+        id: "item-1",
         description: "",
         quantity: 1,
         unitRate: 0,
@@ -267,6 +267,6 @@ export function createBlankInvoice(): Invoice {
     payNowEnabled: false,
     payNowUrl: "",
     removeBranding: false,
-    updatedAt: new Date().toISOString(),
+    updatedAt: issue,
   };
 }

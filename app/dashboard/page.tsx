@@ -1,0 +1,1484 @@
+"use client";
+
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Show,
+  SignInButton,
+  SignOutButton,
+  UserButton,
+  useUser,
+} from "@clerk/nextjs";
+import {
+  AlertCircle,
+  ArrowRight,
+  BarChart3,
+  BellRing,
+  CheckCircle2,
+  Clock,
+  Code2,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  FolderOpen,
+  HelpCircle,
+  Home,
+  KeyRound,
+  LifeBuoy,
+  Link2,
+  Loader2,
+  LogOut,
+  Menu,
+  Plus,
+  Receipt,
+  Search,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  Users,
+  Wallet,
+  X,
+  Zap,
+} from "lucide-react";
+import { RobQTechLogo } from "@/components/RobQTechLogo";
+import { InvoicePreview } from "@/components/InvoicePreview";
+import { ProModal } from "@/components/ProModal";
+import { formatCurrency, formatDisplayDate } from "@/lib/invoice-utils";
+import {
+  buildPdfFilename,
+  generateA4PdfFile,
+  triggerPdfDownload,
+} from "@/lib/pdf-export";
+import {
+  BusinessProfile,
+  CurrencyCode,
+  DocumentStatus,
+  Invoice,
+  ProFeatureKey,
+  UserEntitlements,
+} from "@/types/invoice";
+
+type NavSection =
+  | "dashboard"
+  | "invoices"
+  | "quotes"
+  | "clients"
+  | "reports"
+  | "items"
+  | "expenses"
+  | "automation"
+  | "payments"
+  | "developer"
+  | "account";
+
+interface DashboardInvoice {
+  id: string;
+  documentNumber: string;
+  documentType: string;
+  status: DocumentStatus;
+  clientName: string;
+  clientEmail: string;
+  currency: CurrencyCode;
+  total: number;
+  dueDate: string | null;
+  reminderCount: number;
+  autoRemind: boolean;
+  hostedUrl: string;
+}
+
+interface DashboardClient {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  vatNumber: string;
+  totals: { pending: number; overdue: number; paid: number };
+}
+
+interface CatalogItem {
+  id: string;
+  description: string;
+  unitRate: number;
+  taxable: boolean;
+}
+
+interface ExpenseRow {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  expenseDate: string;
+}
+
+interface ApiKeyRow {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  lastUsedAt: string | null;
+}
+
+const STATUS_BADGE: Record<DocumentStatus, string> = {
+  DRAFT: "bg-slate-100 text-slate-700 ring-slate-200",
+  SENT: "bg-sky-50 text-[#0369a1] ring-sky-200",
+  PAID: "bg-emerald-50 text-[#065f46] ring-emerald-200",
+  OVERDUE: "bg-rose-50 text-rose-700 ring-rose-200",
+};
+
+export default function DashboardPage() {
+  const { isSignedIn, isLoaded, user } = useUser();
+
+  const [section, setSection] = useState<NavSection>("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const [invoices, setInvoices] = useState<DashboardInvoice[]>([]);
+  const [clients, setClients] = useState<DashboardClient[]>([]);
+  const [items, setItems] = useState<CatalogItem[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+  const [profile, setProfile] = useState<BusinessProfile | null>(null);
+  const [entitlements, setEntitlements] = useState<UserEntitlements | null>(
+    null
+  );
+  const [keys, setKeys] = useState<ApiKeyRow[]>([]);
+
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [proModalFeature, setProModalFeature] =
+    useState<ProFeatureKey | null>(null);
+
+  // Forms for Catalog Items, Expenses, and API Keys
+  const [itemDesc, setItemDesc] = useState("");
+  const [itemRate, setItemRate] = useState("");
+  const [expTitle, setExpTitle] = useState("");
+  const [expCategory, setExpCategory] = useState("Software & Hosting");
+  const [expAmount, setExpAmount] = useState("");
+  const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [invRes, cliRes, entRes, keyRes, catRes, profRes] =
+        await Promise.all([
+          fetch("/api/v1/invoices"),
+          fetch("/api/v1/clients"),
+          fetch("/api/entitlements"),
+          fetch("/api/keys"),
+          fetch("/api/catalog"),
+          fetch("/api/profile"),
+        ]);
+
+      if (invRes.ok) {
+        const d = (await invRes.json()) as { invoices: DashboardInvoice[] };
+        setInvoices(d.invoices ?? []);
+      }
+      if (cliRes.ok) {
+        const c = (await cliRes.json()) as { clients: DashboardClient[] };
+        setClients(c.clients ?? []);
+      }
+      if (entRes.ok) {
+        setEntitlements((await entRes.json()) as UserEntitlements);
+      }
+      if (keyRes.ok) {
+        const k = (await keyRes.json()) as { keys: ApiKeyRow[] };
+        setKeys(k.keys ?? []);
+      }
+      if (catRes.ok) {
+        const cat = (await catRes.json()) as {
+          items: CatalogItem[];
+          expenses: ExpenseRow[];
+        };
+        setItems(cat.items ?? []);
+        setExpenses(cat.expenses ?? []);
+      }
+      if (profRes.ok) {
+        const p = (await profRes.json()) as { profile: BusinessProfile | null };
+        setProfile(p.profile);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isLoaded && isSignedIn) {
+      loadData();
+    } else if (isLoaded) {
+      setLoading(false);
+    }
+  }, [isLoaded, isSignedIn, loadData]);
+
+  function showToast(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  }
+
+  async function openInvoiceDetail(id: string) {
+    setLoadingDetail(true);
+    try {
+      const res = await fetch(`/api/invoices/${id}`);
+      if (res.ok) {
+        const data = (await res.json()) as { invoice: Invoice };
+        setSelectedInvoice(data.invoice);
+      }
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
+
+  async function handleStatusUpdate(
+    id: string,
+    patch: { status?: DocumentStatus; autoRemind?: boolean }
+  ) {
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/invoices/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        setInvoices((prev) =>
+          prev.map((inv) =>
+            inv.id === id
+              ? {
+                  ...inv,
+                  ...(patch.status ? { status: patch.status } : {}),
+                  ...(typeof patch.autoRemind === "boolean"
+                    ? { autoRemind: patch.autoRemind }
+                    : {}),
+                }
+              : inv
+          )
+        );
+        if (selectedInvoice?.id === id && patch.status) {
+          setSelectedInvoice({ ...selectedInvoice, status: patch.status });
+        }
+        showToast("Updated status.");
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleConvertQuoteToInvoice(quote: Invoice) {
+    setBusyId(quote.id);
+    try {
+      const nextNumber = quote.documentNumber.startsWith("QTE-")
+        ? quote.documentNumber.replace(/^QTE-/, "INV-")
+        : quote.documentNumber.replace(/^QT-/, "INV-");
+      const converted: Invoice = {
+        ...quote,
+        id: `inv_${crypto.randomUUID().slice(0, 12)}`,
+        documentType: quote.vatRegistered ? "TAX_INVOICE" : "INVOICE",
+        documentNumber: nextNumber,
+        status: "DRAFT",
+      };
+      const res = await fetch("/api/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice: converted }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { invoice: Invoice };
+        setSelectedInvoice(data.invoice);
+        setSection("invoices");
+        await loadData();
+        showToast(`Converted to Invoice ${data.invoice.documentNumber}!`);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRemind(id: string) {
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/invoices/${id}/remind`, { method: "POST" });
+      const data = (await res.json()) as {
+        reminderCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        if (res.status === 403) {
+          setProModalFeature("SEND_TO_CLIENT");
+          return;
+        }
+        showToast(data.error ?? "Unable to send reminder.");
+        return;
+      }
+      setInvoices((prev) =>
+        prev.map((inv) =>
+          inv.id === id
+            ? { ...inv, reminderCount: data.reminderCount ?? inv.reminderCount + 1 }
+            : inv
+        )
+      );
+      showToast("Follow-up reminder email sent!");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDownloadSelectedPdf() {
+    if (!selectedInvoice) return;
+    try {
+      const file = await generateA4PdfFile(buildPdfFilename(selectedInvoice));
+      triggerPdfDownload(file);
+      showToast(`Downloaded ${file.name}`);
+    } catch {
+      window.print();
+    }
+  }
+
+  async function handleAddCatalogItem(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/catalog", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "item",
+        description: itemDesc,
+        unitRate: parseFloat(itemRate) || 0,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { item: CatalogItem };
+      setItems((prev) => [data.item, ...prev]);
+      setItemDesc("");
+      setItemRate("");
+      showToast("Saved catalog item.");
+    }
+  }
+
+  async function handleAddExpense(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/catalog", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "expense",
+        title: expTitle,
+        category: expCategory,
+        amount: parseFloat(expAmount) || 0,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { expense: ExpenseRow };
+      setExpenses((prev) => [data.expense, ...prev]);
+      setExpTitle("");
+      setExpAmount("");
+      showToast("Logged expense.");
+    }
+  }
+
+  async function handleDeleteCatalog(kind: "item" | "expense", id: string) {
+    await fetch(`/api/catalog?kind=${kind}&id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (kind === "item") {
+      setItems((prev) => prev.filter((i) => i.id !== id));
+    } else {
+      setExpenses((prev) => prev.filter((e) => e.id !== id));
+    }
+  }
+
+  async function handleCreateKey(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newKeyName || "External Platform Key" }),
+    });
+    const data = (await res.json()) as { apiKey?: string; error?: string };
+    if (!res.ok || !data.apiKey) {
+      setProModalFeature("SEND_TO_CLIENT");
+      return;
+    }
+    setNewKeyValue(data.apiKey);
+    setNewKeyName("");
+    await loadData();
+  }
+
+  async function handleRevokeKey(id: string) {
+    await fetch(`/api/keys?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    setKeys((prev) => prev.filter((k) => k.id !== id));
+  }
+
+  const q = search.trim().toLowerCase();
+  const filteredInvoices = invoices.filter((i) => {
+    if (i.documentType === "QUOTE") return false;
+    if (!q) return true;
+    return (
+      i.documentNumber.toLowerCase().includes(q) ||
+      i.clientName.toLowerCase().includes(q) ||
+      i.clientEmail.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredQuotes = invoices.filter((i) => {
+    if (i.documentType !== "QUOTE") return false;
+    if (!q) return true;
+    return (
+      i.documentNumber.toLowerCase().includes(q) ||
+      i.clientName.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredClients = clients.filter((c) => {
+    if (!q) return true;
+    return (
+      c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
+    );
+  });
+
+  const nonQuotes = invoices.filter((i) => i.documentType !== "QUOTE");
+  const pendingList = nonQuotes.filter((i) => i.status === "SENT");
+  const overdueList = nonQuotes.filter((i) => i.status === "OVERDUE");
+  const paidList = nonQuotes.filter((i) => i.status === "PAID");
+
+  const pendingTotal = pendingList.reduce((s, i) => s + i.total, 0);
+  const overdueTotal = overdueList.reduce((s, i) => s + i.total, 0);
+  const paidTotal = paidList.reduce((s, i) => s + i.total, 0);
+  const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0);
+
+  const navItems: {
+    group: string;
+    links: {
+      id: NavSection;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      plusHref?: string;
+    }[];
+  }[] = [
+    {
+      group: "Workspace",
+      links: [
+        { id: "dashboard", label: "Dashboard", icon: Home },
+        { id: "invoices", label: "Invoices", icon: FileText, plusHref: "/app" },
+        { id: "quotes", label: "Quotes", icon: FileSpreadsheet },
+        { id: "clients", label: "Clients", icon: Users },
+        { id: "reports", label: "Reports", icon: BarChart3 },
+      ],
+    },
+    {
+      group: "Manage",
+      links: [
+        { id: "items", label: "Items", icon: FolderOpen },
+        { id: "expenses", label: "Expenses", icon: Wallet },
+      ],
+    },
+    {
+      group: "Settings",
+      links: [
+        { id: "automation", label: "Automation", icon: Zap },
+        { id: "payments", label: "Payments", icon: CreditCard },
+        { id: "developer", label: "Developer", icon: Code2 },
+        { id: "account", label: "Account", icon: UserCheck },
+      ],
+    },
+  ];
+
+  function selectSection(id: NavSection) {
+    setSection(id);
+    setSelectedInvoice(null);
+    setSidebarOpen(false);
+  }
+
+  return (
+    <div className="flex min-h-screen bg-[#f8fafc] text-slate-900">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
+        />
+      )}
+
+      {/* Left Sidebar (Rebill-style) */}
+      <aside
+        className={`no-print fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex h-14 items-center justify-between px-4">
+          <Link href="/">
+            <RobQTechLogo showSubtext={false} />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="rounded-lg p-1 text-slate-400 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="px-3 pb-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="search"
+              placeholder="Find anything..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Navigation Groups */}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-1">
+          {navItems.map((group) => (
+            <div key={group.group}>
+              {group.group !== "Workspace" && (
+                <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {group.group}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {group.links.map((item) => {
+                  const Icon = item.icon;
+                  const active = section === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? "bg-slate-100 font-semibold text-slate-900"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectSection(item.id)}
+                        className="flex flex-1 items-center gap-2.5 text-left"
+                      >
+                        <Icon
+                          className={`h-4 w-4 ${
+                            active ? "text-[#0284c7]" : "text-slate-400"
+                          }`}
+                        />
+                        <span>{item.label}</span>
+                      </button>
+                      {item.plusHref && (
+                        <Link
+                          href={item.plusHref}
+                          title="Create new invoice"
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Link>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Sidebar Footer */}
+        <div className="border-t border-slate-200 p-3 space-y-2">
+          <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 px-2.5 py-2">
+            <Suspense fallback={null}>
+              <Show when="signed-in">
+                <UserButton />
+              </Show>
+            </Suspense>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-bold text-slate-900">
+                {profile?.name || user?.fullName || "RobQTech Billing"}
+              </p>
+              <p className="truncate text-[10px] text-slate-500">
+                {profile?.email ||
+                  user?.primaryEmailAddress?.emailAddress ||
+                  "Guest"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500">
+            <a
+              href="https://robqtech.co.za"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-slate-900"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Help</span>
+            </a>
+            <Suspense fallback={null}>
+              <Show when="signed-in">
+                <SignOutButton>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 hover:text-rose-600"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign out</span>
+                  </button>
+                </SignOutButton>
+              </Show>
+            </Suspense>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex flex-1 flex-col min-w-0">
+        {/* Top Mobile Bar + Toast */}
+        <header className="no-print flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"
+          >
+            <Menu className="h-4 w-4" />
+            <span className="capitalize">{section}</span>
+          </button>
+          <Link
+            href="/app"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#0284c7] px-3 py-1.5 text-xs font-bold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Invoice</span>
+          </Link>
+        </header>
+
+        {toast && (
+          <div className="no-print fixed bottom-5 right-5 z-50 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-[#065f46] shadow-lg">
+            {toast}
+          </div>
+        )}
+
+        <main className="flex-1 p-5 sm:p-8 max-w-6xl w-full mx-auto">
+          <Suspense fallback={null}>
+            <Show when="signed-out">
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+                <h1 className="text-lg font-bold text-slate-900">
+                  Sign in to access your RobQTech Billing Dashboard
+                </h1>
+                <p className="mt-1 text-sm text-slate-600">
+                  Manage invoices, quotes, clients, expenses, and automated
+                  overdue follow-ups.
+                </p>
+                <div className="mt-4">
+                  <SignInButton mode="modal">
+                    <button
+                      type="button"
+                      className="rounded-xl bg-[#0284c7] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0369a1]"
+                    >
+                      Sign In
+                    </button>
+                  </SignInButton>
+                </div>
+              </div>
+            </Show>
+          </Suspense>
+
+          {isSignedIn && (
+            <>
+              {/* Inline A4 Document Detail View (Rebill-style!) */}
+              {selectedInvoice ? (
+                <div className="space-y-4">
+                  <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInvoice(null)}
+                        className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+                      >
+                        &larr; Back to{" "}
+                        <span className="capitalize">{section}</span>
+                      </button>
+                      <div className="mt-1 flex items-center gap-2.5">
+                        <h1 className="text-xl font-bold text-slate-900">
+                          {selectedInvoice.documentType === "QUOTE"
+                            ? "Quote"
+                            : "Invoice"}{" "}
+                          #{selectedInvoice.documentNumber}
+                        </h1>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ring-1 ${STATUS_BADGE[selectedInvoice.status]}`}
+                        >
+                          {selectedInvoice.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedInvoice.documentType === "QUOTE" && (
+                        <button
+                          type="button"
+                          disabled={busyId === selectedInvoice.id}
+                          onClick={() =>
+                            handleConvertQuoteToInvoice(selectedInvoice)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
+                        >
+                          <ArrowRight className="h-3.5 w-3.5" />
+                          <span>Convert to invoice</span>
+                        </button>
+                      )}
+                      {selectedInvoice.documentType !== "QUOTE" &&
+                        selectedInvoice.status !== "PAID" && (
+                          <button
+                            type="button"
+                            disabled={busyId === selectedInvoice.id}
+                            onClick={() =>
+                              handleStatusUpdate(selectedInvoice.id, {
+                                status: "PAID",
+                              })
+                            }
+                            className="rounded-lg bg-[#065f46] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#047857]"
+                          >
+                            Mark Paid
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={handleDownloadSelectedPdf}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download PDF</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <InvoicePreview invoice={selectedInvoice} />
+                </div>
+              ) : (
+                <>
+                  {/* SECTION: DASHBOARD OVERVIEW */}
+                  {section === "dashboard" && (
+                    <div className="space-y-6">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h1 className="text-xl font-bold text-slate-900">
+                            Dashboard
+                          </h1>
+                          <p className="text-xs text-slate-500">
+                            Overview of pending, overdue, and collected
+                            invoices.
+                          </p>
+                        </div>
+                        <Link
+                          href="/app"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>New Invoice / Quote</span>
+                        </Link>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                            <span>Pending (Sent)</span>
+                            <Clock className="h-4 w-4 text-[#0284c7]" />
+                          </div>
+                          <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900">
+                            {formatCurrency(pendingTotal, "ZAR")}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {pendingList.length} invoice(s) awaiting payment
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 shadow-xs">
+                          <div className="flex items-center justify-between text-xs font-semibold text-rose-700">
+                            <span>Overdue</span>
+                            <AlertCircle className="h-4 w-4 text-rose-600" />
+                          </div>
+                          <p className="mt-2 font-mono text-2xl font-extrabold text-rose-700">
+                            {formatCurrency(overdueTotal, "ZAR")}
+                          </p>
+                          <p className="mt-1 text-xs text-rose-600">
+                            {overdueList.length} invoice(s) past due date
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-xs">
+                          <div className="flex items-center justify-between text-xs font-semibold text-[#065f46]">
+                            <span>Collected (Paid)</span>
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          </div>
+                          <p className="mt-2 font-mono text-2xl font-extrabold text-[#065f46]">
+                            {formatCurrency(paidTotal, "ZAR")}
+                          </p>
+                          <p className="mt-1 text-xs text-emerald-700">
+                            {paidList.length} invoice(s) settled
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs">
+                        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                            Recent Invoices
+                          </h2>
+                          <button
+                            type="button"
+                            onClick={() => setSection("invoices")}
+                            className="text-xs font-semibold text-[#0284c7] hover:underline"
+                          >
+                            View all
+                          </button>
+                        </div>
+                        {loading ? (
+                          <div className="flex items-center justify-center py-10 text-xs text-slate-500">
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Loading...
+                          </div>
+                        ) : filteredInvoices.length === 0 ? (
+                          <p className="py-10 text-center text-xs text-slate-500">
+                            No saved invoices yet. Create one in{" "}
+                            <Link
+                              href="/app"
+                              className="font-semibold text-[#0284c7] underline"
+                            >
+                              the Invoice Tool
+                            </Link>
+                            .
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-slate-100">
+                            {filteredInvoices.slice(0, 8).map((inv) => (
+                              <div
+                                key={inv.id}
+                                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => openInvoiceDetail(inv.id)}
+                                  className="text-left"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs font-bold text-slate-900">
+                                      #{inv.documentNumber}
+                                    </span>
+                                    <span
+                                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ring-1 ${STATUS_BADGE[inv.status]}`}
+                                    >
+                                      {inv.status}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-slate-600">
+                                    {inv.clientName || "Unnamed Client"}
+                                  </p>
+                                </button>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-xs font-bold text-slate-900">
+                                    {formatCurrency(inv.total, inv.currency)}
+                                  </span>
+                                  {inv.status !== "PAID" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleStatusUpdate(inv.id, {
+                                          status: "PAID",
+                                        })
+                                      }
+                                      className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#065f46]"
+                                    >
+                                      Mark Paid
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: INVOICES OR QUOTES LIST */}
+                  {(section === "invoices" || section === "quotes") && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h1 className="text-xl font-bold capitalize text-slate-900">
+                            {section}
+                          </h1>
+                          <p className="text-xs text-slate-500">
+                            Click any document to inspect the full A4 preview.
+                          </p>
+                        </div>
+                        <Link
+                          href="/app"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>
+                            New {section === "quotes" ? "Quote" : "Invoice"}
+                          </span>
+                        </Link>
+                      </div>
+
+                      {loadingDetail && (
+                        <div className="text-xs text-[#0284c7]">
+                          Opening document...
+                        </div>
+                      )}
+
+                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-xs">
+                        {(section === "quotes"
+                          ? filteredQuotes
+                          : filteredInvoices
+                        ).length === 0 ? (
+                          <p className="py-12 text-center text-xs text-slate-500">
+                            No {section} found.
+                          </p>
+                        ) : (
+                          (section === "quotes"
+                            ? filteredQuotes
+                            : filteredInvoices
+                          ).map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => openInvoiceDetail(doc.id)}
+                                className="flex-1 text-left"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-xs font-bold text-[#0369a1] hover:underline">
+                                    #{doc.documentNumber}
+                                  </span>
+                                  <span
+                                    className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ring-1 ${STATUS_BADGE[doc.status]}`}
+                                  >
+                                    {doc.status}
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 text-xs text-slate-700">
+                                  {doc.clientName || "Unnamed Client"} &bull;{" "}
+                                  Due:{" "}
+                                  {doc.dueDate
+                                    ? formatDisplayDate(doc.dueDate)
+                                    : "—"}
+                                </p>
+                              </button>
+
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-sm font-extrabold text-slate-900">
+                                  {formatCurrency(doc.total, doc.currency)}
+                                </span>
+                                {section === "invoices" &&
+                                  doc.status !== "PAID" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemind(doc.id)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-[#0369a1]"
+                                    >
+                                      <BellRing className="h-3 w-3" />
+                                      <span>Follow Up</span>
+                                    </button>
+                                  )}
+                                <a
+                                  href={`/i/${doc.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:text-[#0284c7]"
+                                  title="Open hosted link"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: CLIENTS */}
+                  {section === "clients" && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h1 className="text-xl font-bold text-slate-900">
+                            Clients
+                          </h1>
+                          <p className="text-xs text-slate-500">
+                            Saved directory &amp; per-client payment health.
+                          </p>
+                        </div>
+                        {entitlements?.userId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                `${window.location.origin}/intake/${entitlements.userId}`
+                              );
+                              showToast("Copied Client Intake Link!");
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Link2 className="h-3.5 w-3.5 text-[#0284c7]" />
+                            <span>Copy Client Intake Link</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-xs">
+                        {filteredClients.length === 0 ? (
+                          <p className="py-12 text-center text-xs text-slate-500">
+                            No clients saved yet. Share your Client Intake Link
+                            or save one in the Invoice Tool.
+                          </p>
+                        ) : (
+                          filteredClients.map((c) => (
+                            <div
+                              key={c.id}
+                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                            >
+                              <div>
+                                <p className="text-sm font-bold text-slate-900">
+                                  {c.name}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {[c.email, c.phone]
+                                    .filter(Boolean)
+                                    .join(" • ") || "No contact info"}
+                                </p>
+                              </div>
+                              <div className="flex gap-4 font-mono text-xs">
+                                <span className="text-[#0369a1]">
+                                  Pending: {formatCurrency(c.totals.pending, "ZAR")}
+                                </span>
+                                <span className="text-rose-600">
+                                  Overdue: {formatCurrency(c.totals.overdue, "ZAR")}
+                                </span>
+                                <span className="text-[#065f46]">
+                                  Paid: {formatCurrency(c.totals.paid, "ZAR")}
+                                </span>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: REPORTS */}
+                  {section === "reports" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Financial Reports
+                      </h1>
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                          <p className="text-xs text-slate-500">
+                            Total Collected
+                          </p>
+                          <p className="mt-1 font-mono text-xl font-extrabold text-[#065f46]">
+                            {formatCurrency(paidTotal, "ZAR")}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                          <p className="text-xs text-slate-500">
+                            Total Expenses
+                          </p>
+                          <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
+                            {formatCurrency(expenseTotal, "ZAR")}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                          <p className="text-xs text-slate-500">Net Cashflow</p>
+                          <p className="mt-1 font-mono text-xl font-extrabold text-[#0284c7]">
+                            {formatCurrency(paidTotal - expenseTotal, "ZAR")}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                          <p className="text-xs text-slate-500">
+                            Outstanding (Pending + Overdue)
+                          </p>
+                          <p className="mt-1 font-mono text-xl font-extrabold text-rose-600">
+                            {formatCurrency(pendingTotal + overdueTotal, "ZAR")}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: ITEMS CATALOG */}
+                  {section === "items" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Saved Items &amp; Services
+                      </h1>
+                      <form
+                        onSubmit={handleAddCatalogItem}
+                        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4"
+                      >
+                        <input
+                          required
+                          type="text"
+                          placeholder="Service or product description"
+                          value={itemDesc}
+                          onChange={(e) => setItemDesc(e.target.value)}
+                          className="flex-1 min-w-[200px] rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          required
+                          type="number"
+                          step="any"
+                          placeholder="Unit Rate (ZAR)"
+                          value={itemRate}
+                          onChange={(e) => setItemRate(e.target.value)}
+                          className="w-36 rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
+                        >
+                          Add Item
+                        </button>
+                      </form>
+
+                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+                        {items.length === 0 ? (
+                          <p className="py-10 text-center text-xs text-slate-500">
+                            No saved catalog items yet.
+                          </p>
+                        ) : (
+                          items.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between px-4 py-3 text-xs"
+                            >
+                              <span className="font-semibold text-slate-800">
+                                {item.description}
+                              </span>
+                              <div className="flex items-center gap-3">
+                                <span className="font-mono font-bold text-slate-900">
+                                  {formatCurrency(item.unitRate, "ZAR")}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeleteCatalog("item", item.id)
+                                  }
+                                  className="text-rose-500 hover:text-rose-700"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: EXPENSES */}
+                  {section === "expenses" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Expenses
+                      </h1>
+                      <form
+                        onSubmit={handleAddExpense}
+                        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4"
+                      >
+                        <input
+                          required
+                          type="text"
+                          placeholder="Expense description"
+                          value={expTitle}
+                          onChange={(e) => setExpTitle(e.target.value)}
+                          className="flex-1 min-w-[180px] rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Category"
+                          value={expCategory}
+                          onChange={(e) => setExpCategory(e.target.value)}
+                          className="w-40 rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        />
+                        <input
+                          required
+                          type="number"
+                          step="any"
+                          placeholder="Amount (ZAR)"
+                          value={expAmount}
+                          onChange={(e) => setExpAmount(e.target.value)}
+                          className="w-32 rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-[#0f172a] px-4 py-2 text-xs font-bold text-white hover:bg-[#0284c7]"
+                        >
+                          Log Expense
+                        </button>
+                      </form>
+
+                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+                        {expenses.length === 0 ? (
+                          <p className="py-10 text-center text-xs text-slate-500">
+                            No expenses logged yet.
+                          </p>
+                        ) : (
+                          expenses.map((exp) => (
+                            <div
+                              key={exp.id}
+                              className="flex items-center justify-between px-4 py-3 text-xs"
+                            >
+                              <div>
+                                <span className="font-semibold text-slate-900">
+                                  {exp.title}
+                                </span>
+                                <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
+                                  {exp.category}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <span className="font-mono font-bold text-rose-600">
+                                  -{formatCurrency(exp.amount, "ZAR")}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeleteCatalog("expense", exp.id)
+                                  }
+                                  className="text-rose-500 hover:text-rose-700"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: AUTOMATION */}
+                  {section === "automation" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Overdue Automation
+                      </h1>
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 text-xs space-y-2">
+                        <p className="font-bold text-slate-900">
+                          Daily Schedule: 09:00 SAST (07:00 UTC)
+                        </p>
+                        <p className="text-slate-600">
+                          Any unpaid <strong>SENT</strong> invoice past its due
+                          date is automatically marked <strong>OVERDUE</strong>.
+                          For Pro accounts, up to 3 polite follow-up emails are
+                          sent (3+ days apart) when Auto-Remind is ON.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: PAYMENTS */}
+                  {section === "payments" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Payments &amp; EFT Settings
+                      </h1>
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 text-xs space-y-2">
+                        <p>
+                          <strong>Bank:</strong> {profile?.bankName || "Not set"}
+                        </p>
+                        <p>
+                          <strong>Account Number:</strong>{" "}
+                          {profile?.accountNumber || "Not set"}
+                        </p>
+                        <p>
+                          <strong>PayShap ID:</strong>{" "}
+                          {profile?.payShapId || "Not set"}
+                        </p>
+                        <Link
+                          href="/app"
+                          className="mt-2 inline-flex items-center gap-1 font-bold text-[#0284c7] hover:underline"
+                        >
+                          <span>Edit Banking &amp; Custom Domain in Workspace</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: DEVELOPER (API KEYS + ASK ROBQTECH TEAM) */}
+                  {section === "developer" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Developer &amp; External Platform API
+                      </h1>
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                        <p className="text-xs text-slate-600">
+                          Connect another RobQTech platform, CRM, or automation
+                          using{" "}
+                          <code className="rounded bg-slate-100 px-1">
+                            Authorization: Bearer rqt_live_...
+                          </code>
+                          .
+                        </p>
+
+                        {entitlements?.canSendToClient ? (
+                          <>
+                            <form
+                              onSubmit={handleCreateKey}
+                              className="flex gap-2"
+                            >
+                              <input
+                                type="text"
+                                placeholder="Key label (e.g. RobQTech Client Portal)"
+                                value={newKeyName}
+                                onChange={(e) => setNewKeyName(e.target.value)}
+                                className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                              />
+                              <button
+                                type="submit"
+                                className="inline-flex items-center gap-1 rounded-xl bg-[#0f172a] px-4 py-2 text-xs font-bold text-white hover:bg-[#0284c7]"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                <span>Generate Key</span>
+                              </button>
+                            </form>
+
+                            {newKeyValue && (
+                              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs">
+                                <span className="truncate font-mono text-slate-900">
+                                  {newKeyValue}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(newKeyValue);
+                                    showToast("API key copied!");
+                                  }}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-semibold ring-1 ring-slate-200"
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span>Copy</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {keys.length > 0 && (
+                              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                                {keys.map((k) => (
+                                  <div
+                                    key={k.id}
+                                    className="flex items-center justify-between px-3.5 py-2.5 text-xs"
+                                  >
+                                    <span>
+                                      <strong>{k.name}</strong>{" "}
+                                      <code className="ml-2 text-slate-500">
+                                        {k.keyPrefix}
+                                      </code>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRevokeKey(k.id)}
+                                      className="text-rose-500 hover:text-rose-700"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setProModalFeature("SEND_TO_CLIENT")}
+                            className="rounded-xl bg-[#065f46] px-4 py-2 text-xs font-bold text-white"
+                          >
+                            Upgrade to Pro for API Keys
+                          </button>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs">
+                          <span className="text-slate-700">
+                            Need help integrating your CRM, portal, or website?
+                          </span>
+                          <a
+                            href="https://robqtech.co.za"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3 py-1.5 font-bold text-white hover:bg-[#0369a1]"
+                          >
+                            <LifeBuoy className="h-3.5 w-3.5" />
+                            <span>Ask RobQTech Team for Help</span>
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: ACCOUNT & PLAN */}
+                  {section === "account" && (
+                    <div className="space-y-4">
+                      <h1 className="text-xl font-bold text-slate-900">
+                        Account &amp; Plan
+                      </h1>
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="font-bold text-slate-900">
+                              Current Plan:{" "}
+                              {entitlements?.isTrialing
+                                ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
+                                : entitlements?.plan ?? "FREE"}
+                            </p>
+                            <p className="text-slate-500">
+                              Cloud-saved invoices:{" "}
+                              {entitlements?.savedInvoiceCount ?? 0}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setProModalFeature("UPGRADE_CTA")}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 font-bold text-white hover:bg-[#047857]"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>Manage Plan / 7-Day Trial</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      <ProModal
+        isOpen={proModalFeature !== null}
+        featureKey={proModalFeature}
+        currentPlan={entitlements?.plan ?? "FREE"}
+        hasUsedTrial={entitlements?.hasUsedTrial ?? false}
+        isTrialing={entitlements?.isTrialing ?? false}
+        trialDaysLeft={entitlements?.trialDaysLeft ?? 0}
+        onTrialStarted={(nextEnt) => {
+          setEntitlements(nextEnt);
+          setProModalFeature(null);
+          showToast("Your 7-day Pro free trial is active!");
+        }}
+        onClose={() => setProModalFeature(null)}
+      />
+    </div>
+  );
+}

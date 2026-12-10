@@ -7,7 +7,13 @@ export const MAX_FREE_SAVED_INVOICES = 5;
 export function buildEntitlements(
   userId: string | null,
   plan: UserPlan,
-  savedInvoiceCount: number
+  savedInvoiceCount: number,
+  trial?: {
+    isTrialing: boolean;
+    trialEndsAt: string | null;
+    trialDaysLeft: number;
+    hasUsedTrial: boolean;
+  }
 ): UserEntitlements {
   const isStandardOrPro = plan === "STANDARD" || plan === "PRO";
   const isPro = plan === "PRO";
@@ -22,6 +28,10 @@ export function buildEntitlements(
     canUseClientDirectory: isStandardOrPro,
     canSendToClient: isPro,
     canEmbedPayNow: isPro,
+    isTrialing: trial?.isTrialing ?? false,
+    trialEndsAt: trial?.trialEndsAt ?? null,
+    trialDaysLeft: trial?.trialDaysLeft ?? 0,
+    hasUsedTrial: trial?.hasUsedTrial ?? false,
   };
 }
 
@@ -36,17 +46,36 @@ export async function getUserEntitlements(
   const sql = getSql();
 
   const subRows = await sql`
-    SELECT plan, status
+    SELECT plan, status, current_period_end
     FROM subscriptions
     WHERE user_id = ${userId}
     LIMIT 1
   `;
 
   let plan: UserPlan = "FREE";
-  if (subRows.length > 0 && subRows[0].status === "active") {
-    const rawPlan = String(subRows[0].plan).toUpperCase();
-    if (rawPlan === "STANDARD" || rawPlan === "PRO") {
-      plan = rawPlan;
+  let isTrialing = false;
+  let trialEndsAt: string | null = null;
+  let trialDaysLeft = 0;
+  const hasUsedTrial = subRows.length > 0;
+
+  if (subRows.length > 0) {
+    const row = subRows[0];
+    const rawPlan = String(row.plan).toUpperCase();
+    const status = String(row.status);
+
+    if (status === "active") {
+      if (rawPlan === "STANDARD" || rawPlan === "PRO") {
+        plan = rawPlan;
+      }
+    } else if (status === "trialing" && row.current_period_end) {
+      const endMs = new Date(String(row.current_period_end)).getTime();
+      const nowMs = Date.now();
+      if (endMs > nowMs && (rawPlan === "STANDARD" || rawPlan === "PRO")) {
+        plan = rawPlan;
+        isTrialing = true;
+        trialEndsAt = new Date(endMs).toISOString();
+        trialDaysLeft = Math.max(1, Math.ceil((endMs - nowMs) / 86400000));
+      }
     }
   }
 
@@ -60,6 +89,12 @@ export async function getUserEntitlements(
       ).toUpperCase();
       if (metaPlan === "STANDARD" || metaPlan === "PRO") {
         plan = metaPlan;
+        await sql`
+          INSERT INTO subscriptions (user_id, plan, status, updated_at)
+          VALUES (${userId}, ${metaPlan}, 'active', NOW())
+          ON CONFLICT (user_id)
+          DO UPDATE SET plan = EXCLUDED.plan, status = 'active', updated_at = NOW()
+        `.catch(() => {});
       }
     } catch {
       // Non-fatal if called outside request context
@@ -73,5 +108,10 @@ export async function getUserEntitlements(
   `;
   const savedInvoiceCount = Number(countRows[0]?.total ?? 0);
 
-  return buildEntitlements(userId, plan, savedInvoiceCount);
+  return buildEntitlements(userId, plan, savedInvoiceCount, {
+    isTrialing,
+    trialEndsAt,
+    trialDaysLeft,
+    hasUsedTrial,
+  });
 }

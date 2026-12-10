@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 
     const targetPlan: "STANDARD" | "PRO" =
       body.plan === "STANDARD_MONTHLY" ? "STANDARD" : "PRO";
-    const amountZar = targetPlan === "STANDARD" ? 79 : 149;
+    const amountZar = targetPlan === "STANDARD" ? 29.99 : 89.99;
 
     if (!isPayFastConfigured()) {
       return NextResponse.json(
