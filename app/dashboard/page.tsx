@@ -157,6 +157,9 @@ export default function DashboardPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [proModalFeature, setProModalFeature] =
     useState<ProFeatureKey | null>(null);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancellingSub, setCancellingSub] = useState(false);
+  const [cancelNotice, setCancelNotice] = useState<string | null>(null);
 
   // Forms for Catalog Items, Expenses, and API Keys
   const [itemDesc, setItemDesc] = useState("");
@@ -328,6 +331,32 @@ export default function DashboardPage() {
       customDomain: profile?.customDomain ?? "",
     });
     setEditingPayments(false);
+  }
+
+  async function handleConfirmCancel() {
+    setCancellingSub(true);
+    try {
+      const res = await fetch("/api/subscription/cancel", { method: "POST" });
+      if (!res.ok) {
+        showToast(
+          "Unable to cancel subscription right now. Please reach out to the RobQTech team at https://robqtech.co.za/ticket for assistance."
+        );
+        return;
+      }
+      const data = (await res.json()) as {
+        entitlements: UserEntitlements;
+      };
+      setEntitlements(data.entitlements);
+      setShowCancelConfirm(false);
+      setCancelNotice(
+        data.entitlements.plan === "FREE"
+          ? "Your subscription has been cancelled and your account has been moved to the Free plan. You will not be billed."
+          : "Any active billing or trial has been cancelled so you will not be billed. Your Pro access remains active while manually enabled on your account."
+      );
+      showToast("Subscription cancelled. You will not be billed.");
+    } finally {
+      setCancellingSub(false);
+    }
   }
 
   async function openInvoiceDetail(id: string) {
@@ -2404,6 +2433,13 @@ export default function DashboardPage() {
                       <h1 className="text-xl font-bold text-slate-900">
                         Account &amp; Plan
                       </h1>
+
+                      {cancelNotice && (
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-[#065f46]">
+                          {cancelNotice}
+                        </div>
+                      )}
+
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
@@ -2436,22 +2472,8 @@ export default function DashboardPage() {
                               entitlements?.isTrialing) && (
                               <button
                                 type="button"
-                                onClick={async () => {
-                                  const res = await fetch(
-                                    "/api/subscription/cancel",
-                                    { method: "POST" }
-                                  );
-                                  if (res.ok) {
-                                    const data = (await res.json()) as {
-                                      entitlements: UserEntitlements;
-                                    };
-                                    setEntitlements(data.entitlements);
-                                    showToast(
-                                      "Subscription cancelled. You will not be billed."
-                                    );
-                                  }
-                                }}
-                                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 hover:bg-rose-100"
+                                onClick={() => setShowCancelConfirm(true)}
+                                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 transition hover:bg-rose-100"
                               >
                                 Cancel Anytime
                               </button>
@@ -2490,6 +2512,90 @@ export default function DashboardPage() {
         }}
         onClose={() => setProModalFeature(null)}
       />
+
+      {showCancelConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-sub-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                  <AlertCircle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2
+                    id="cancel-sub-title"
+                    className="text-base font-bold text-slate-900"
+                  >
+                    Cancel your subscription?
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Current plan:{" "}
+                    {entitlements?.isTrialing
+                      ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
+                      : entitlements?.plan ?? "PRO"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={cancellingSub}
+                onClick={() => setShowCancelConfirm(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close confirmation"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-1.5">
+              <p className="font-semibold text-slate-800">
+                What happens when you cancel:
+              </p>
+              <ul className="list-disc pl-4 space-y-1">
+                <li>You will not be billed going forward.</li>
+                <li>
+                  Your existing saved invoices, clients, and PDFs stay safe.
+                </li>
+                <li>
+                  Automated client emails, overdue follow-ups, custom payment
+                  domain, and API keys will pause on the Free tier.
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={cancellingSub}
+                onClick={() => setShowCancelConfirm(false)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                Keep My Plan
+              </button>
+              <button
+                type="button"
+                disabled={cancellingSub}
+                onClick={handleConfirmCancel}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-60"
+              >
+                {cancellingSub && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                <span>
+                  {cancellingSub
+                    ? "Cancelling..."
+                    : "Yes, Cancel Subscription"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
