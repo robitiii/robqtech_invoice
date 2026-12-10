@@ -186,8 +186,9 @@ export async function POST(req: NextRequest) {
       emailSent = emailRes.ok;
       if (!emailRes.ok) {
         const errBody = await emailRes.text().catch(() => "");
-        emailError = errBody || `Resend returned status ${emailRes.status}`;
-        console.warn("Resend email error:", emailError);
+        console.warn("Resend email error:", emailRes.status, errBody);
+        emailError =
+          "Email delivery could not be completed. Please reach out to the RobQTech team at https://robqtech.co.za/ticket for assistance.";
       }
     }
 

@@ -737,7 +737,7 @@ export default function DashboardPage() {
 
           <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500">
             <a
-              href="https://robqtech.co.za"
+              href="https://robqtech.co.za/ticket"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 hover:text-slate-900"
@@ -784,8 +784,25 @@ export default function DashboardPage() {
         </header>
 
         {toast && (
-          <div className="no-print fixed bottom-5 right-5 z-50 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-[#065f46] shadow-lg">
-            {toast}
+          <div className="no-print fixed bottom-5 right-5 z-50 max-w-md rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-[#065f46] shadow-lg">
+            {toast.includes("https://robqtech.co.za/ticket") ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  {toast.replace("https://robqtech.co.za/ticket", "").trim()}
+                </span>
+                <a
+                  href="https://robqtech.co.za/ticket"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0284c7] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0369a1]"
+                >
+                  <span>Contact RobQTech Support</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            ) : (
+              toast
+            )}
           </div>
         )}
 
@@ -2368,7 +2385,7 @@ export default function DashboardPage() {
                             Need help integrating your CRM, portal, or website?
                           </span>
                           <a
-                            href="https://robqtech.co.za"
+                            href="https://robqtech.co.za/ticket"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3 py-1.5 font-bold text-white hover:bg-[#0369a1]"

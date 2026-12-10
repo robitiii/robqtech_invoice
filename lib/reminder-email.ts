@@ -17,7 +17,12 @@ export async function sendInvoiceReminderEmail({
 }): Promise<{ ok: boolean; error?: string }> {
   const resendKey = process.env.RESEND_API_KEY;
   if (!resendKey) {
-    return { ok: false, error: "RESEND_API_KEY is not configured." };
+    console.error("RESEND_API_KEY is not configured.");
+    return {
+      ok: false,
+      error:
+        "Email delivery is currently unavailable. Please reach out to the RobQTech team at https://robqtech.co.za/ticket for assistance.",
+    };
   }
   if (!invoice.client.email) {
     return { ok: false, error: "Client email is missing on this invoice." };
@@ -97,7 +102,12 @@ export async function sendInvoiceReminderEmail({
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    return { ok: false, error: errText || `Resend status ${res.status}` };
+    console.error("Resend reminder email error:", res.status, errText);
+    return {
+      ok: false,
+      error:
+        "Unable to send reminder email right now. Please reach out to the RobQTech team at https://robqtech.co.za/ticket for assistance.",
+    };
   }
   return { ok: true };
 }
