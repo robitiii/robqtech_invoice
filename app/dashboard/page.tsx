@@ -90,6 +90,9 @@ interface DashboardInvoice {
   reminderCount: number;
   autoRemind: boolean;
   hostedUrl: string;
+  sentAt?: string | null;
+  paidAt?: string | null;
+  updatedAt?: string;
 }
 
 interface DashboardClient {
@@ -165,6 +168,10 @@ export default function DashboardPage() {
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(0);
+  const [reportPeriod, setReportPeriod] = useState<
+    "this_month" | "3m" | "6m" | "12m" | "all"
+  >("12m");
   const [savingProfile, setSavingProfile] = useState(false);
   const [editingPayments, setEditingPayments] = useState(false);
   const [bankForm, setBankForm] = useState({
@@ -178,6 +185,7 @@ export default function DashboardPage() {
   });
 
   useEffect(() => {
+    setNowMs(Date.now());
     try {
       const saved = window.localStorage.getItem("robqtech_dashboard_theme");
       if (saved === "dark") setDarkMode(true);
@@ -1197,225 +1205,623 @@ export default function DashboardPage() {
 
                   {/* SECTION: REPORTS */}
                   {section === "reports" && (() => {
-                    const chartBars = [
-                      {
-                        label: "Collected",
-                        amount: paidTotal,
-                        count: `${paidList.length} paid`,
-                        color: "bg-emerald-500",
-                        textColor: "text-[#065f46]",
-                      },
-                      {
-                        label: "Pending",
-                        amount: pendingTotal,
-                        count: `${pendingList.length} awaiting`,
-                        color: "bg-[#0284c7]",
-                        textColor: "text-[#0284c7]",
-                      },
-                      {
-                        label: "Overdue",
-                        amount: overdueTotal,
-                        count: `${overdueList.length} overdue`,
-                        color: "bg-rose-500",
-                        textColor: "text-rose-600",
-                      },
-                      {
-                        label: "Expenses",
-                        amount: expenseTotal,
-                        count: `${expenses.length} logged`,
-                        color: "bg-amber-500",
-                        textColor: "text-amber-600",
-                      },
-                    ];
-                    const maxChartVal = Math.max(
-                      ...chartBars.map((b) => b.amount),
+                    const refDate = nowMs > 0 ? new Date(nowMs) : null;
+                    const monthCount =
+                      reportPeriod === "this_month"
+                        ? 1
+                        : reportPeriod === "3m"
+                        ? 3
+                        : reportPeriod === "6m"
+                        ? 6
+                        : 12;
+
+                    const months: {
+                      key: string;
+                      label: string;
+                      revenue: number;
+                      receipts: number;
+                      expenses: number;
+                    }[] = [];
+
+                    if (refDate) {
+                      for (let i = monthCount - 1; i >= 0; i--) {
+                        const d = new Date(
+                          refDate.getFullYear(),
+                          refDate.getMonth() - i,
+                          1
+                        );
+                        const y = d.getFullYear();
+                        const m = String(d.getMonth() + 1).padStart(2, "0");
+                        const key = `${y}-${m}`;
+                        const shortMonth = d.toLocaleString("en-US", {
+                          month: "short",
+                        });
+                        const shortYear = String(y).slice(-2);
+                        months.push({
+                          key,
+                          label: `${shortMonth} '${shortYear}`,
+                          revenue: 0,
+                          receipts: 0,
+                          expenses: 0,
+                        });
+                      }
+                    }
+
+                    const monthMap = new Map(months.map((m) => [m.key, m]));
+                    const cutoffMs =
+                      refDate && reportPeriod !== "all"
+                        ? new Date(
+                            refDate.getFullYear(),
+                            refDate.getMonth() - (monthCount - 1),
+                            1
+                          ).getTime()
+                        : 0;
+
+                    const inPeriod = (iso?: string | null) => {
+                      if (reportPeriod === "all" || !cutoffMs) return true;
+                      if (!iso) return true;
+                      const t = Date.parse(iso);
+                      return Number.isNaN(t) ? true : t >= cutoffMs;
+                    };
+
+                    const nonQuoteNonDraft = invoices.filter(
+                      (i) => i.documentType !== "QUOTE" && i.status !== "DRAFT"
+                    );
+
+                    for (const inv of nonQuoteNonDraft) {
+                      const revDate =
+                        inv.sentAt || inv.dueDate || inv.updatedAt || "";
+                      const revKey = revDate.slice(0, 7);
+                      const revBucket = monthMap.get(revKey);
+                      if (revBucket) revBucket.revenue += inv.total;
+
+                      if (inv.status === "PAID") {
+                        const recDate =
+                          inv.paidAt || inv.updatedAt || inv.sentAt || "";
+                        const recKey = recDate.slice(0, 7);
+                        const recBucket = monthMap.get(recKey);
+                        if (recBucket) recBucket.receipts += inv.total;
+                      }
+                    }
+
+                    for (const exp of expenses) {
+                      const expKey = (exp.expenseDate || "").slice(0, 7);
+                      const expBucket = monthMap.get(expKey);
+                      if (expBucket) {
+                        expBucket.expenses += Number(exp.amount || 0);
+                      }
+                    }
+
+                    const periodInvoices = nonQuoteNonDraft.filter((i) =>
+                      inPeriod(i.sentAt || i.dueDate || i.updatedAt)
+                    );
+                    const periodPaid = periodInvoices.filter(
+                      (i) => i.status === "PAID"
+                    );
+                    const periodOutstanding = periodInvoices.filter(
+                      (i) => i.status === "SENT" || i.status === "OVERDUE"
+                    );
+                    const periodExpenses = expenses.filter((e) =>
+                      inPeriod(e.expenseDate)
+                    );
+
+                    const revenueSum = periodInvoices.reduce(
+                      (s, i) => s + i.total,
+                      0
+                    );
+                    const receiptsSum = periodPaid.reduce(
+                      (s, i) => s + i.total,
+                      0
+                    );
+                    const outstandingSum = periodOutstanding.reduce(
+                      (s, i) => s + i.total,
+                      0
+                    );
+                    const expensesSum = periodExpenses.reduce(
+                      (s, e) => s + Number(e.amount || 0),
+                      0
+                    );
+                    const netIncomeSum = receiptsSum - expensesSum;
+                    const collectionRate =
+                      revenueSum > 0
+                        ? Math.round((receiptsSum / revenueSum) * 100)
+                        : 0;
+
+                    const maxMonthlyVal = Math.max(
+                      ...months.flatMap((m) => [
+                        m.revenue,
+                        m.receipts,
+                        m.expenses,
+                      ]),
                       1
                     );
-                    const totalBilled = paidTotal + pendingTotal + overdueTotal;
-                    const collectionRate =
-                      totalBilled > 0
-                        ? Math.round((paidTotal / totalBilled) * 100)
-                        : 0;
-                    const expenseByCategory = Object.entries(
-                      expenses.reduce<Record<string, number>>((acc, exp) => {
-                        const cat = exp.category || "Uncategorized";
-                        acc[cat] = (acc[cat] ?? 0) + Number(exp.amount || 0);
-                        return acc;
-                      }, {})
-                    ).sort((a, b) => b[1] - a[1]);
+
+                    // Aging buckets for all currently unpaid invoices
+                    const unpaidAll = invoices.filter(
+                      (i) =>
+                        i.documentType !== "QUOTE" &&
+                        (i.status === "SENT" || i.status === "OVERDUE")
+                    );
+                    const aging = [
+                      {
+                        key: "0-30",
+                        short: "0-30",
+                        label: "Current (0–30 days)",
+                        count: 0,
+                        amount: 0,
+                      },
+                      {
+                        key: "31-60",
+                        short: "31-60",
+                        label: "31–60 days",
+                        count: 0,
+                        amount: 0,
+                      },
+                      {
+                        key: "61-90",
+                        short: "61-90",
+                        label: "61–90 days",
+                        count: 0,
+                        amount: 0,
+                      },
+                      {
+                        key: "90+",
+                        short: "90+",
+                        label: "90+ days",
+                        count: 0,
+                        amount: 0,
+                      },
+                    ];
+
+                    for (const inv of unpaidAll) {
+                      const refStr =
+                        inv.dueDate || inv.sentAt || inv.updatedAt || "";
+                      const refTs = Date.parse(refStr);
+                      const days =
+                        nowMs > 0 && !Number.isNaN(refTs)
+                          ? Math.max(
+                              0,
+                              Math.floor((nowMs - refTs) / 86400000)
+                            )
+                          : 0;
+                      const idx =
+                        days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3;
+                      aging[idx].count += 1;
+                      aging[idx].amount += inv.total;
+                    }
+                    const maxAgingVal = Math.max(
+                      ...aging.map((a) => a.amount),
+                      1
+                    );
+
+                    const sparkMonths =
+                      months.length >= 6
+                        ? months.slice(-12)
+                        : [
+                            ...Array.from(
+                              { length: Math.max(0, 12 - months.length) },
+                              (_, idx) => ({
+                                key: `pad-${idx}`,
+                                label: "",
+                                revenue: 0,
+                                receipts: 0,
+                                expenses: 0,
+                              })
+                            ),
+                            ...months,
+                          ];
+                    const maxRecSpark = Math.max(
+                      ...sparkMonths.map((m) => m.receipts),
+                      1
+                    );
+                    const maxRevSpark = Math.max(
+                      ...sparkMonths.map((m) => m.revenue),
+                      1
+                    );
+                    const maxNetSpark = Math.max(
+                      ...sparkMonths.map((m) =>
+                        Math.max(0, m.receipts - m.expenses)
+                      ),
+                      1
+                    );
 
                     return (
-                      <div className="space-y-6">
-                        <h1 className="text-xl font-bold text-slate-900">
-                          Financial Reports
-                        </h1>
-                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <p className="text-xs text-slate-500">
-                              Total Collected
-                            </p>
-                            <p className="mt-1 font-mono text-xl font-extrabold text-[#065f46]">
-                              {formatCurrency(paidTotal, "ZAR")}
-                            </p>
-                          </div>
-                          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <p className="text-xs text-slate-500">
-                              Total Expenses
-                            </p>
-                            <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
-                              {formatCurrency(expenseTotal, "ZAR")}
-                            </p>
-                          </div>
-                          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <p className="text-xs text-slate-500">
-                              Net Cashflow
-                            </p>
-                            <p className="mt-1 font-mono text-xl font-extrabold text-[#0284c7]">
-                              {formatCurrency(paidTotal - expenseTotal, "ZAR")}
-                            </p>
-                          </div>
-                          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <p className="text-xs text-slate-500">
-                              Outstanding (Pending + Overdue)
-                            </p>
-                            <p className="mt-1 font-mono text-xl font-extrabold text-rose-600">
-                              {formatCurrency(
-                                pendingTotal + overdueTotal,
-                                "ZAR"
-                              )}
-                            </p>
-                          </div>
+                      <div className="space-y-5">
+                        {/* Header + Period Filter */}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <h1 className="text-xl font-bold text-slate-900">
+                            Financial Reports
+                          </h1>
+                          <select
+                            value={reportPeriod}
+                            onChange={(e) =>
+                              setReportPeriod(
+                                e.target.value as typeof reportPeriod
+                              )
+                            }
+                            aria-label="Report period"
+                            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs focus:border-[#0284c7] focus:outline-none"
+                          >
+                            <option value="this_month">This month</option>
+                            <option value="3m">Last 3 months</option>
+                            <option value="6m">Last 6 months</option>
+                            <option value="12m">Last 12 months</option>
+                            <option value="all">All time</option>
+                          </select>
                         </div>
 
-                        <div className="grid gap-5 lg:grid-cols-2">
-                          {/* Cashflow Bar Chart */}
-                          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                            <div className="flex items-center justify-between mb-4">
-                              <div>
-                                <h2 className="text-sm font-bold text-slate-900">
-                                  Cashflow &amp; Invoice Breakdown
-                                </h2>
-                                <p className="text-[11px] text-slate-500">
-                                  Collected vs Pending, Overdue &amp; Expenses
-                                </p>
-                              </div>
-                              <BarChart3 className="h-4 w-4 text-slate-400" />
+                        {/* Quick Action Pills */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href="/app"
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Invoice</span>
+                          </Link>
+                          <Link
+                            href="/app"
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Quote</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => selectSection("expenses")}
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Expense</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectSection("clients")}
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Client</span>
+                          </button>
+                        </div>
+
+                        {/* Top 4 KPI Cards with Mini Sparklines */}
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between">
+                            <div>
+                              <p className="text-xs font-medium text-slate-500">
+                                Outstanding
+                              </p>
+                              <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
+                                {formatCurrency(outstandingSum, "ZAR")}
+                              </p>
                             </div>
-                            <div className="mt-4 flex h-56 items-end justify-around gap-4 border-b border-slate-200 px-2 pb-2">
-                              {chartBars.map((bar) => {
-                                const heightPct = Math.max(
-                                  Math.round((bar.amount / maxChartVal) * 100),
-                                  bar.amount > 0 ? 8 : 2
+                            <p className="mt-3 text-[11px] text-slate-500">
+                              {periodOutstanding.length} invoice(s) &middot;{" "}
+                              {collectionRate}% collected
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between">
+                            <div>
+                              <p className="text-xs font-medium text-slate-500">
+                                Receipts
+                              </p>
+                              <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
+                                {formatCurrency(receiptsSum, "ZAR")}
+                              </p>
+                            </div>
+                            <div className="mt-3 flex h-7 items-end gap-1">
+                              {sparkMonths.map((m) => {
+                                const h = Math.max(
+                                  18,
+                                  Math.round((m.receipts / maxRecSpark) * 100)
                                 );
                                 return (
                                   <div
-                                    key={bar.label}
-                                    className="flex flex-1 flex-col items-center justify-end h-full gap-2"
-                                  >
-                                    <span
-                                      className={`font-mono text-[10px] font-bold ${bar.textColor}`}
-                                    >
-                                      {formatCurrency(bar.amount, "ZAR")}
-                                    </span>
-                                    <div className="flex w-full max-w-[56px] flex-1 items-end">
-                                      <div
-                                        className={`w-full rounded-t-lg transition-all duration-500 ${bar.color}`}
-                                        style={{ height: `${heightPct}%` }}
-                                        title={`${bar.label}: ${formatCurrency(
-                                          bar.amount,
-                                          "ZAR"
-                                        )}`}
-                                      />
-                                    </div>
-                                  </div>
+                                    key={m.key}
+                                    className="flex-1 rounded-t bg-slate-300"
+                                    style={{ height: `${h}%` }}
+                                    title={`${m.label}: ${formatCurrency(
+                                      m.receipts,
+                                      "ZAR"
+                                    )}`}
+                                  />
                                 );
                               })}
                             </div>
-                            <div className="mt-2.5 flex justify-around gap-4 px-2 text-center">
-                              {chartBars.map((bar) => (
-                                <div key={bar.label} className="flex-1">
-                                  <p className="text-xs font-bold text-slate-800">
-                                    {bar.label}
-                                  </p>
-                                  <p className="text-[10px] text-slate-500">
-                                    {bar.count}
-                                  </p>
-                                </div>
-                              ))}
+                          </div>
+
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between">
+                            <div>
+                              <p className="text-xs font-medium text-slate-500">
+                                Revenue
+                              </p>
+                              <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
+                                {formatCurrency(revenueSum, "ZAR")}
+                              </p>
+                            </div>
+                            <div className="mt-3 flex h-7 items-end gap-1">
+                              {sparkMonths.map((m) => {
+                                const h = Math.max(
+                                  18,
+                                  Math.round((m.revenue / maxRevSpark) * 100)
+                                );
+                                return (
+                                  <div
+                                    key={m.key}
+                                    className="flex-1 rounded-t bg-slate-300"
+                                    style={{ height: `${h}%` }}
+                                    title={`${m.label}: ${formatCurrency(
+                                      m.revenue,
+                                      "ZAR"
+                                    )}`}
+                                  />
+                                );
+                              })}
                             </div>
                           </div>
 
-                          {/* Collection Rate & Expense Categories */}
-                          <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-5">
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between">
                             <div>
-                              <div className="flex items-center justify-between mb-2">
-                                <div>
-                                  <h2 className="text-sm font-bold text-slate-900">
-                                    Collection Rate
-                                  </h2>
-                                  <p className="text-[11px] text-slate-500">
-                                    Percentage of total billed invoices paid
-                                  </p>
-                                </div>
-                                <span className="font-mono text-lg font-extrabold text-[#065f46]">
-                                  {collectionRate}%
-                                </span>
-                              </div>
-                              <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                                  style={{ width: `${collectionRate}%` }}
-                                />
-                              </div>
-                              <p className="mt-1.5 text-[11px] text-slate-500">
-                                {formatCurrency(paidTotal, "ZAR")} collected of{" "}
-                                {formatCurrency(totalBilled, "ZAR")} total
-                                billed
+                              <p className="text-xs font-medium text-slate-500">
+                                Net Income
+                              </p>
+                              <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
+                                {formatCurrency(netIncomeSum, "ZAR")}
+                              </p>
+                            </div>
+                            <div className="mt-3 flex h-7 items-end gap-1">
+                              {sparkMonths.map((m) => {
+                                const net = Math.max(0, m.receipts - m.expenses);
+                                const h = Math.max(
+                                  18,
+                                  Math.round((net / maxNetSpark) * 100)
+                                );
+                                return (
+                                  <div
+                                    key={m.key}
+                                    className="flex-1 rounded-t bg-slate-300"
+                                    style={{ height: `${h}%` }}
+                                    title={`${m.label}: ${formatCurrency(
+                                      net,
+                                      "ZAR"
+                                    )}`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Main 2-Column Charts: Revenue trend (left) + Outstanding aging (right) */}
+                        <div className="grid gap-5 lg:grid-cols-12">
+                          {/* Revenue Trend Grouped Bar Chart */}
+                          <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                            <div>
+                              <h2 className="text-sm font-bold text-slate-900">
+                                Revenue trend
+                              </h2>
+                              <p className="text-[11px] text-slate-500">
+                                By month
                               </p>
                             </div>
 
-                            <div className="border-t border-slate-200 pt-4">
-                              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                                Expenses by Category
-                              </h3>
-                              {expenseByCategory.length === 0 ? (
-                                <p className="text-xs text-slate-500">
-                                  No expenses logged yet. Add expenses in the
-                                  Expenses tab to see category totals here.
-                                </p>
-                              ) : (
-                                <div className="space-y-2.5">
-                                  {expenseByCategory
-                                    .slice(0, 5)
-                                    .map(([cat, amt]) => {
-                                      const pct =
-                                        expenseTotal > 0
-                                          ? Math.round(
-                                              (amt / expenseTotal) * 100
+                            <div className="mt-5 flex gap-3">
+                              {/* Y-Axis Labels */}
+                              <div className="flex h-56 flex-col justify-between text-right font-mono text-[10px] text-slate-400 pr-1">
+                                <span>
+                                  {formatCurrency(maxMonthlyVal, "ZAR").replace(
+                                    /\.00$/,
+                                    ""
+                                  )}
+                                </span>
+                                <span>
+                                  {formatCurrency(
+                                    maxMonthlyVal * 0.66,
+                                    "ZAR"
+                                  ).replace(/\.00$/, "")}
+                                </span>
+                                <span>
+                                  {formatCurrency(
+                                    maxMonthlyVal * 0.33,
+                                    "ZAR"
+                                  ).replace(/\.00$/, "")}
+                                </span>
+                                <span>R 0</span>
+                              </div>
+
+                              {/* Grouped Monthly Bars */}
+                              <div className="flex-1 overflow-x-auto">
+                                <div className="flex h-56 min-w-[420px] items-end justify-between gap-2 border-b border-slate-200 pb-0.5">
+                                  {months.map((m) => {
+                                    const revH =
+                                      m.revenue > 0
+                                        ? Math.max(
+                                            4,
+                                            Math.round(
+                                              (m.revenue / maxMonthlyVal) * 100
                                             )
-                                          : 0;
+                                          )
+                                        : 2;
+                                    const recH =
+                                      m.receipts > 0
+                                        ? Math.max(
+                                            4,
+                                            Math.round(
+                                              (m.receipts / maxMonthlyVal) * 100
+                                            )
+                                          )
+                                        : 2;
+                                    const expH =
+                                      m.expenses > 0
+                                        ? Math.max(
+                                            4,
+                                            Math.round(
+                                              (m.expenses / maxMonthlyVal) * 100
+                                            )
+                                          )
+                                        : 2;
+                                    return (
+                                      <div
+                                        key={m.key}
+                                        className="flex flex-1 h-full items-end justify-center gap-0.5 px-0.5"
+                                        title={`${m.label}\nRevenue: ${formatCurrency(
+                                          m.revenue,
+                                          "ZAR"
+                                        )}\nReceipts: ${formatCurrency(
+                                          m.receipts,
+                                          "ZAR"
+                                        )}\nExpenses: ${formatCurrency(
+                                          m.expenses,
+                                          "ZAR"
+                                        )}`}
+                                      >
+                                        <div
+                                          className="w-2 max-w-[10px] rounded-t-sm bg-blue-500 transition-all duration-500"
+                                          style={{ height: `${revH}%` }}
+                                        />
+                                        <div
+                                          className="w-2 max-w-[10px] rounded-t-sm bg-emerald-500 transition-all duration-500"
+                                          style={{ height: `${recH}%` }}
+                                        />
+                                        <div
+                                          className="w-2 max-w-[10px] rounded-t-sm bg-orange-500 transition-all duration-500"
+                                          style={{ height: `${expH}%` }}
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                                <div className="mt-2 flex min-w-[420px] justify-between gap-2 text-center">
+                                  {months.map((m) => (
+                                    <span
+                                      key={m.key}
+                                      className="flex-1 truncate text-[10px] text-slate-500"
+                                    >
+                                      {m.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Legend */}
+                            <div className="mt-4 flex items-center justify-center gap-5 text-[11px] font-medium text-slate-600">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 rounded-xs bg-blue-500" />
+                                Revenue
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
+                                Receipts
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 rounded-xs bg-orange-500" />
+                                Expenses
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Outstanding Aging Card */}
+                          <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <h2 className="text-sm font-bold text-slate-900">
+                                  Outstanding aging
+                                </h2>
+                                <button
+                                  type="button"
+                                  onClick={() => selectSection("invoices")}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284c7] hover:underline"
+                                >
+                                  <span>View all outstanding</span>
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              </div>
+
+                              <div className="mt-4 flex gap-3">
+                                <div className="flex h-36 flex-col justify-between text-right font-mono text-[10px] text-slate-400">
+                                  <span>
+                                    {formatCurrency(
+                                      maxAgingVal,
+                                      "ZAR"
+                                    ).replace(/\.00$/, "")}
+                                  </span>
+                                  <span>
+                                    {formatCurrency(
+                                      maxAgingVal * 0.5,
+                                      "ZAR"
+                                    ).replace(/\.00$/, "")}
+                                  </span>
+                                  <span>R 0</span>
+                                </div>
+                                <div className="flex-1">
+                                  <div className="flex h-36 items-end justify-around gap-3 border-b border-slate-200 px-2">
+                                    {aging.map((bucket) => {
+                                      const h =
+                                        bucket.amount > 0
+                                          ? Math.max(
+                                              8,
+                                              Math.round(
+                                                (bucket.amount / maxAgingVal) *
+                                                  100
+                                              )
+                                            )
+                                          : 3;
                                       return (
-                                        <div key={cat} className="space-y-1">
-                                          <div className="flex items-center justify-between text-xs">
-                                            <span className="font-medium text-slate-700">
-                                              {cat}
-                                            </span>
-                                            <span className="font-mono font-bold text-slate-900">
-                                              {formatCurrency(amt, "ZAR")} (
-                                              {pct}%)
-                                            </span>
-                                          </div>
-                                          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                                            <div
-                                              className="h-full rounded-full bg-amber-500"
-                                              style={{ width: `${pct}%` }}
-                                            />
-                                          </div>
+                                        <div
+                                          key={bucket.key}
+                                          className="flex flex-1 h-full items-end justify-center"
+                                          title={`${bucket.label}: ${formatCurrency(
+                                            bucket.amount,
+                                            "ZAR"
+                                          )}`}
+                                        >
+                                          <div
+                                            className="w-7 rounded-t-md bg-emerald-500 transition-all duration-500"
+                                            style={{ height: `${h}%` }}
+                                          />
                                         </div>
                                       );
                                     })}
+                                  </div>
+                                  <div className="mt-1.5 flex justify-around gap-3 px-2 text-center">
+                                    {aging.map((bucket) => (
+                                      <span
+                                        key={bucket.key}
+                                        className="flex-1 text-[10px] text-slate-500"
+                                      >
+                                        {bucket.short}
+                                      </span>
+                                    ))}
+                                  </div>
                                 </div>
-                              )}
+                              </div>
+                            </div>
+
+                            <div className="mt-4 divide-y divide-slate-100 border-t border-slate-200 pt-2">
+                              {aging.map((bucket) => (
+                                <button
+                                  key={bucket.key}
+                                  type="button"
+                                  onClick={() => selectSection("invoices")}
+                                  className="flex w-full items-center justify-between py-2 text-left text-xs transition hover:bg-slate-50 px-1 rounded"
+                                >
+                                  <span className="font-semibold text-slate-800">
+                                    {bucket.label}
+                                  </span>
+                                  <span className="flex items-center gap-2 text-[11px] text-slate-500">
+                                    <span>
+                                      {bucket.count} invoice
+                                      {bucket.count === 1 ? "" : "s"}
+                                    </span>
+                                    <span className="font-mono font-bold text-slate-900">
+                                      {formatCurrency(bucket.amount, "ZAR")}
+                                    </span>
+                                    <ArrowRight className="h-3 w-3 text-slate-400" />
+                                  </span>
+                                </button>
+                              ))}
                             </div>
                           </div>
                         </div>
