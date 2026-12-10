@@ -172,6 +172,26 @@ body {
   background-color: #1e293b !important;
 }
 
+.dashboard-dark .bg-rose-50\/40,
+.dashboard-dark .bg-emerald-50\/40 {
+  background-color: #0f172a !important;
+}
+
+.dashboard-dark .border-rose-200,
+.dashboard-dark .border-emerald-200 {
+  border-color: #1e293b !important;
+}
+
+.dashboard-dark .text-rose-700,
+.dashboard-dark .text-rose-600 {
+  color: #fb7185 !important;
+}
+
+.dashboard-dark .text-\[\#065f46\],
+.dashboard-dark .text-emerald-700 {
+  color: #34d399 !important;
+}
+
 /* Keep A4 invoice/quote paper preview crisp white even in dark mode */
 .dashboard-dark .invoice-a4-sheet,
 .dashboard-dark .invoice-a4-sheet .bg-white {
