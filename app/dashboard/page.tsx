@@ -1433,7 +1433,7 @@ export default function DashboardPage() {
                         Account &amp; Plan
                       </h1>
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
                             <p className="font-bold text-slate-900">
                               Current Plan:{" "}
@@ -1441,19 +1441,58 @@ export default function DashboardPage() {
                                 ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
                                 : entitlements?.plan ?? "FREE"}
                             </p>
+                            {entitlements?.isTrialing &&
+                              entitlements.trialEndsAt && (
+                                <p className="text-slate-600">
+                                  Trial ends on{" "}
+                                  <strong>
+                                    {formatDisplayDate(
+                                      entitlements.trialEndsAt.slice(0, 10)
+                                    )}
+                                  </strong>{" "}
+                                  &bull; We&apos;ll email you a reminder before
+                                  billing.
+                                </p>
+                              )}
                             <p className="text-slate-500">
                               Cloud-saved invoices:{" "}
                               {entitlements?.savedInvoiceCount ?? 0}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setProModalFeature("UPGRADE_CTA")}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 font-bold text-white hover:bg-[#047857]"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            <span>Manage Plan / 7-Day Trial</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(entitlements?.plan !== "FREE" ||
+                              entitlements?.isTrialing) && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(
+                                    "/api/subscription/cancel",
+                                    { method: "POST" }
+                                  );
+                                  if (res.ok) {
+                                    const data = (await res.json()) as {
+                                      entitlements: UserEntitlements;
+                                    };
+                                    setEntitlements(data.entitlements);
+                                    showToast(
+                                      "Subscription cancelled. You will not be billed."
+                                    );
+                                  }
+                                }}
+                                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 hover:bg-rose-100"
+                              >
+                                Cancel Anytime
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setProModalFeature("UPGRADE_CTA")}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 font-bold text-white hover:bg-[#047857]"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              <span>Manage Plan / 7-Day Trial</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>

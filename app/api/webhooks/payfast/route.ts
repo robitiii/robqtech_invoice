@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { verifyPayFastSignature } from "@/lib/payfast";
+import { sendSubscriptionWelcomeEmail } from "@/lib/subscription-email";
 
 /**
  * PayFast ITN (Instant Transaction Notification) webhook.
@@ -39,22 +40,36 @@ export async function POST(req: NextRequest) {
     if (paymentStatus === "COMPLETE") {
       const pfPaymentId = params.pf_payment_id ?? null;
       const token = params.token ?? null;
+      const buyerEmail = params.email_address ?? null;
+      const nextBillingIso = new Date(Date.now() + 30 * 86400000).toISOString();
 
       await sql`
         INSERT INTO subscriptions (
-          user_id, plan, status, gateway_customer_id, gateway_subscription_code, updated_at
+          user_id, user_email, plan, status, gateway_customer_id, gateway_subscription_code, current_period_end, updated_at
         )
         VALUES (
-          ${userId}, ${plan}, 'active', ${pfPaymentId}, ${token}, NOW()
+          ${userId}, ${buyerEmail}, ${plan}, 'active', ${pfPaymentId}, ${token}, ${nextBillingIso}::timestamptz, NOW()
         )
         ON CONFLICT (user_id)
         DO UPDATE SET
+          user_email = COALESCE(EXCLUDED.user_email, subscriptions.user_email),
           plan = EXCLUDED.plan,
           status = 'active',
           gateway_customer_id = EXCLUDED.gateway_customer_id,
           gateway_subscription_code = COALESCE(EXCLUDED.gateway_subscription_code, subscriptions.gateway_subscription_code),
+          current_period_end = EXCLUDED.current_period_end,
           updated_at = NOW()
       `;
+
+      if (buyerEmail) {
+        await sendSubscriptionWelcomeEmail({
+          toEmail: buyerEmail,
+          planLabel: plan === "PRO" ? "Pro (R89.99/mo)" : "Standard (R29.99/mo)",
+          endDateIso: nextBillingIso,
+          isTrial: false,
+          origin: req.nextUrl.origin,
+        });
+      }
     } else if (paymentStatus === "CANCELLED") {
       await sql`
         UPDATE subscriptions

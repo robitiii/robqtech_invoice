@@ -1,6 +1,7 @@
 import { connection, NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { sendInvoiceReminderEmail } from "@/lib/reminder-email";
+import { sendPreBillingReminderEmail } from "@/lib/subscription-email";
 import { Invoice } from "@/types/invoice";
 
 /**
@@ -97,11 +98,41 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // 3. Send advance reminder before trial ends (within next 48 hours)
+  const expiringTrials = await sql`
+    SELECT user_id, user_email, current_period_end
+    FROM subscriptions
+    WHERE status = 'trialing'
+      AND trial_reminded_at IS NULL
+      AND user_email IS NOT NULL
+      AND current_period_end > NOW()
+      AND current_period_end <= NOW() + INTERVAL '48 hours'
+    LIMIT 50
+  `;
+
+  let trialRemindersSent = 0;
+  for (const sub of expiringTrials) {
+    const ok = await sendPreBillingReminderEmail({
+      toEmail: String(sub.user_email),
+      endDateIso: new Date(String(sub.current_period_end)).toISOString(),
+      origin,
+    });
+    if (ok) {
+      trialRemindersSent += 1;
+      await sql`
+        UPDATE subscriptions
+        SET trial_reminded_at = NOW()
+        WHERE user_id = ${String(sub.user_id)}
+      `;
+    }
+  }
+
   return NextResponse.json(
     {
       ok: true,
       markedOverdue: flipped.length,
       remindersSent,
+      trialRemindersSent,
     },
     { status: 200 }
   );
