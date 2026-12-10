@@ -13,6 +13,7 @@ export function buildEntitlements(
     trialEndsAt: string | null;
     trialDaysLeft: number;
     hasUsedTrial: boolean;
+    subscriptionStatus?: "active" | "trialing" | "canceled" | "none";
   }
 ): UserEntitlements {
   const isStandardOrPro = plan === "STANDARD" || plan === "PRO";
@@ -32,6 +33,7 @@ export function buildEntitlements(
     trialEndsAt: trial?.trialEndsAt ?? null,
     trialDaysLeft: trial?.trialDaysLeft ?? 0,
     hasUsedTrial: trial?.hasUsedTrial ?? false,
+    subscriptionStatus: trial?.subscriptionStatus ?? "none",
   };
 }
 
@@ -57,11 +59,15 @@ export async function getUserEntitlements(
   let trialEndsAt: string | null = null;
   let trialDaysLeft = 0;
   const hasUsedTrial = subRows.length > 0;
+  let subscriptionStatus: "active" | "trialing" | "canceled" | "none" = "none";
 
   if (subRows.length > 0) {
     const row = subRows[0];
     const rawPlan = String(row.plan).toUpperCase();
     const status = String(row.status);
+    if (status === "active" || status === "trialing" || status === "canceled") {
+      subscriptionStatus = status;
+    }
 
     if (status === "active") {
       if (rawPlan === "STANDARD" || rawPlan === "PRO") {
@@ -75,12 +81,15 @@ export async function getUserEntitlements(
         isTrialing = true;
         trialEndsAt = new Date(endMs).toISOString();
         trialDaysLeft = Math.max(1, Math.ceil((endMs - nowMs) / 86400000));
+      } else {
+        subscriptionStatus = "canceled";
       }
     }
   }
 
   // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
-  if (plan === "FREE") {
+  // Only apply if there is no explicit canceled row in Postgres.
+  if (plan === "FREE" && subscriptionStatus !== "canceled") {
     try {
       const user = await currentUser();
       const metaPlan = String(
@@ -89,6 +98,7 @@ export async function getUserEntitlements(
       ).toUpperCase();
       if (metaPlan === "STANDARD" || metaPlan === "PRO") {
         plan = metaPlan;
+        subscriptionStatus = "active";
         await sql`
           INSERT INTO subscriptions (user_id, plan, status, updated_at)
           VALUES (${userId}, ${metaPlan}, 'active', NOW())
@@ -113,5 +123,6 @@ export async function getUserEntitlements(
     trialEndsAt,
     trialDaysLeft,
     hasUsedTrial,
+    subscriptionStatus,
   });
 }

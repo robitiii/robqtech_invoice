@@ -173,7 +173,9 @@ body {
 }
 
 .dashboard-dark .bg-rose-50\/40:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-emerald-50\/40:not(.invoice-a4-sheet *) {
+.dashboard-dark .bg-rose-50\/70:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-emerald-50\/40:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-emerald-50\/70:not(.invoice-a4-sheet *) {
   background-color: #0f172a !important;
 }
 

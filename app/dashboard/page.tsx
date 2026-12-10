@@ -2442,13 +2442,21 @@ export default function DashboardPage() {
 
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="font-bold text-slate-900">
-                              Current Plan:{" "}
-                              {entitlements?.isTrialing
-                                ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
-                                : entitlements?.plan ?? "FREE"}
-                            </p>
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-bold text-slate-900">
+                                Current Plan:{" "}
+                                {entitlements?.isTrialing
+                                  ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
+                                  : entitlements?.plan ?? "FREE"}
+                              </p>
+                              {entitlements?.subscriptionStatus ===
+                                "canceled" && (
+                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                                  Cancelled &bull; No future billing
+                                </span>
+                              )}
+                            </div>
                             {entitlements?.isTrialing &&
                               entitlements.trialEndsAt && (
                                 <p className="text-slate-600">
@@ -2484,7 +2492,12 @@ export default function DashboardPage() {
                               className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 font-bold text-white hover:bg-[#047857]"
                             >
                               <Sparkles className="h-3.5 w-3.5" />
-                              <span>Manage Plan / 7-Day Trial</span>
+                              <span>
+                                {entitlements?.hasUsedTrial &&
+                                entitlements?.plan === "FREE"
+                                  ? "Upgrade Plan"
+                                  : "Manage Plan / 7-Day Trial"}
+                              </span>
                             </button>
                           </div>
                         </div>

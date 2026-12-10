@@ -96,6 +96,7 @@ export interface UserEntitlements {
   trialEndsAt: string | null;
   trialDaysLeft: number;
   hasUsedTrial: boolean;
+  subscriptionStatus?: "active" | "trialing" | "canceled" | "none";
 }
 
 export interface SavedInvoiceSummary {
