@@ -6,11 +6,17 @@ import { ArrowRight, Check } from "lucide-react";
 
 const SAMPLE_CLIENTS = [
   "Thabo Mokoena Consulting",
-  "Nomsa Dlamini Studio",
+  "KZN Solar & Electrical",
   "Karoo Roasters",
 ];
 
-const SAMPLE_ITEMS = [
+const QUOTE_ITEMS = [
+  { id: "inverter", label: "5kVA Hybrid Inverter & DB Wiring", amount: 14500 },
+  { id: "labour", label: "Installation, Testing & CoC", amount: 3800 },
+  { id: "callout", label: "Site inspection & call-out fee", amount: 650 },
+];
+
+const INVOICE_ITEMS = [
   { id: "design", label: "Brand & website design, 15 hrs", amount: 5250 },
   { id: "logo", label: "Logo & identity package", amount: 2250 },
   { id: "hosting", label: "Monthly hosting & support", amount: 1200 },
@@ -24,9 +30,17 @@ function formatR(val: number): string {
 }
 
 export function HeroMiniInvoice() {
+  const [docMode, setDocMode] = useState<"QUOTE" | "INVOICE">("QUOTE");
   const [selectedClient, setSelectedClient] = useState(SAMPLE_CLIENTS[0]);
-  const [checkedIds, setCheckedIds] = useState<string[]>(["design", "logo"]);
-  const [vatOn, setVatOn] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<string[]>([
+    "inverter",
+    "labour",
+    "design",
+    "logo",
+  ]);
+  const [vatOn, setVatOn] = useState(true);
+
+  const activeItems = docMode === "QUOTE" ? QUOTE_ITEMS : INVOICE_ITEMS;
 
   function toggleItem(id: string) {
     setCheckedIds((prev) =>
@@ -34,7 +48,7 @@ export function HeroMiniInvoice() {
     );
   }
 
-  const subtotal = SAMPLE_ITEMS.reduce(
+  const subtotal = activeItems.reduce(
     (sum, item) => (checkedIds.includes(item.id) ? sum + item.amount : sum),
     0
   );
@@ -43,18 +57,55 @@ export function HeroMiniInvoice() {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.12)]">
+      {/* Mode Switcher: Quotation vs Tax Invoice */}
+      <div className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-slate-100 p-1">
+        <button
+          type="button"
+          onClick={() => setDocMode("QUOTE")}
+          className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
+            docMode === "QUOTE"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Quotation
+        </button>
+        <button
+          type="button"
+          onClick={() => setDocMode("INVOICE")}
+          className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
+            docMode === "INVOICE"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Tax Invoice
+        </button>
+      </div>
+
       {/* Header */}
       <div className="flex items-start justify-between border-b border-slate-100 pb-4">
         <div>
           <p className="font-mono text-sm font-bold text-slate-900">
-            INV-0042
+            {docMode === "QUOTE" ? "QT-0042" : "INV-0042"}
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
-            {vatOn ? "TAX INVOICE" : "INVOICE"} &bull; RobQTech Digital
+            {docMode === "QUOTE"
+              ? "QUOTATION"
+              : vatOn
+              ? "TAX INVOICE"
+              : "INVOICE"}{" "}
+            &bull; RobQTech Solutions
           </p>
         </div>
-        <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-          DRAFT
+        <span
+          className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${
+            docMode === "QUOTE"
+              ? "bg-sky-50 text-[#0369a1]"
+              : "bg-emerald-50 text-[#065f46]"
+          }`}
+        >
+          {docMode === "QUOTE" ? "READY TO SEND" : "EFT + PAYSHAP"}
         </span>
       </div>
 
@@ -90,7 +141,7 @@ export function HeroMiniInvoice() {
           Line items. Tap to add or remove.
         </p>
         <div className="mt-2 divide-y divide-slate-100 border-t border-b border-slate-100">
-          {SAMPLE_ITEMS.map((item) => {
+          {activeItems.map((item) => {
             const checked = checkedIds.includes(item.id);
             return (
               <button
@@ -163,7 +214,9 @@ export function HeroMiniInvoice() {
           <span className="font-mono">{formatR(vat)}</span>
         </div>
         <div className="flex items-baseline justify-between pt-1.5">
-          <span className="text-sm font-bold text-slate-900">Total due</span>
+          <span className="text-sm font-bold text-slate-900">
+            {docMode === "QUOTE" ? "Estimated total" : "Total due"}
+          </span>
           <span className="font-mono text-xl font-extrabold text-slate-900">
             {formatR(total)}
           </span>
@@ -174,7 +227,11 @@ export function HeroMiniInvoice() {
         href="/app"
         className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#065f46] py-2.5 text-xs font-bold text-white transition hover:bg-[#047857]"
       >
-        <span>Create this invoice for {selectedClient.split(" ")[0]}</span>
+        <span>
+          {docMode === "QUOTE"
+            ? `Create this quote for ${selectedClient.split(" ")[0]}`
+            : `Create this invoice for ${selectedClient.split(" ")[0]}`}
+        </span>
         <ArrowRight className="h-3.5 w-3.5" />
       </Link>
     </div>

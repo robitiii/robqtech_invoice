@@ -14,9 +14,30 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RobQTech Billing — South African Invoice & Tax Invoice Generator",
+  metadataBase: new URL("https://invoice.robqtech.co.za"),
+  title:
+    "RobQTech Billing — Quotations, Tax Invoices & Collections for South Africa",
   description:
-    "Create SARS-compliant Tax Invoices, Quotes, and EFT-ready PDFs in seconds. Free, zero-friction South African invoicing by RobQTech Solutions.",
+    "Create professional quotations, convert accepted quotes to SARS-compliant 15% VAT Tax Invoices in one click, share on WhatsApp, and get paid via SA EFT & PayShap.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title:
+      "RobQTech Billing — From Quotation to Paid Invoice for South African Businesses",
+    description:
+      "Professional quotations, 1-click Quote-to-Invoice conversion, 15% SARS VAT Tax Invoices, WhatsApp PDFs, and automated overdue reminders.",
+    url: "https://invoice.robqtech.co.za/",
+    siteName: "RobQTech Solutions",
+    locale: "en_ZA",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RobQTech Billing — South African Quotations & Tax Invoices",
+    description:
+      "Quote fast, convert to SARS-compliant Tax Invoices in one click, and track payments effortlessly.",
+  },
 };
 
 export default function RootLayout({
