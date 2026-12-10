@@ -119,95 +119,81 @@ body {
 }
 
 .dashboard-dark aside,
-.dashboard-dark header,
-.dashboard-dark .bg-white {
+.dashboard-dark header.no-print,
+.dashboard-dark .bg-white:not(.invoice-a4-sheet):not(.invoice-a4-sheet *) {
   background-color: #0f172a !important;
 }
 
-.dashboard-dark .bg-\[\#f8fafc\],
-.dashboard-dark .bg-slate-50 {
+.dashboard-dark .bg-\[\#f8fafc\]:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-slate-50:not(.invoice-a4-sheet *) {
   background-color: #162033 !important;
 }
 
-.dashboard-dark .bg-slate-100 {
+.dashboard-dark .bg-slate-100:not(.invoice-a4-sheet *) {
   background-color: #1e293b !important;
 }
 
-.dashboard-dark .border-slate-200,
-.dashboard-dark .border-slate-100 {
+.dashboard-dark .border-slate-200:not(.invoice-a4-sheet):not(.invoice-a4-sheet *),
+.dashboard-dark .border-slate-100:not(.invoice-a4-sheet *) {
   border-color: #1e293b !important;
 }
 
-.dashboard-dark .text-slate-900,
-.dashboard-dark .text-slate-800 {
+.dashboard-dark .text-slate-900:not(.invoice-a4-sheet *),
+.dashboard-dark .text-slate-800:not(.invoice-a4-sheet *) {
   color: #f8fafc !important;
 }
 
-.dashboard-dark .text-slate-700,
-.dashboard-dark .text-slate-600 {
+.dashboard-dark .text-slate-700:not(.invoice-a4-sheet *),
+.dashboard-dark .text-slate-600:not(.invoice-a4-sheet *) {
   color: #cbd5e1 !important;
 }
 
-.dashboard-dark .text-slate-500,
-.dashboard-dark .text-slate-400 {
+.dashboard-dark .text-slate-500:not(.invoice-a4-sheet *),
+.dashboard-dark .text-slate-400:not(.invoice-a4-sheet *) {
   color: #94a3b8 !important;
 }
 
-.dashboard-dark input,
-.dashboard-dark select,
-.dashboard-dark textarea {
+.dashboard-dark input:not(.invoice-a4-sheet *),
+.dashboard-dark select:not(.invoice-a4-sheet *),
+.dashboard-dark textarea:not(.invoice-a4-sheet *) {
   background-color: #0b1220 !important;
   border-color: #334155 !important;
   color: #f8fafc !important;
 }
 
-.dashboard-dark input::placeholder,
-.dashboard-dark textarea::placeholder {
+.dashboard-dark input:not(.invoice-a4-sheet *)::placeholder,
+.dashboard-dark textarea:not(.invoice-a4-sheet *)::placeholder {
   color: #64748b !important;
 }
 
-.dashboard-dark .hover\:bg-slate-50:hover,
-.dashboard-dark .hover\:bg-slate-100:hover,
-.dashboard-dark .hover\:bg-slate-200:hover {
+.dashboard-dark .hover\:bg-slate-50:not(.invoice-a4-sheet *):hover,
+.dashboard-dark .hover\:bg-slate-100:not(.invoice-a4-sheet *):hover,
+.dashboard-dark .hover\:bg-slate-200:not(.invoice-a4-sheet *):hover {
   background-color: #1e293b !important;
 }
 
-.dashboard-dark .bg-rose-50\/40,
-.dashboard-dark .bg-emerald-50\/40 {
+.dashboard-dark .bg-rose-50\/40:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-emerald-50\/40:not(.invoice-a4-sheet *) {
   background-color: #0f172a !important;
 }
 
-.dashboard-dark .border-rose-200,
-.dashboard-dark .border-emerald-200 {
+.dashboard-dark .border-rose-200:not(.invoice-a4-sheet *),
+.dashboard-dark .border-emerald-200:not(.invoice-a4-sheet *) {
   border-color: #1e293b !important;
 }
 
-.dashboard-dark .text-rose-700,
-.dashboard-dark .text-rose-600 {
+.dashboard-dark .text-rose-700:not(.invoice-a4-sheet *),
+.dashboard-dark .text-rose-600:not(.invoice-a4-sheet *) {
   color: #fb7185 !important;
 }
 
-.dashboard-dark .text-\[\#065f46\],
-.dashboard-dark .text-emerald-700 {
+.dashboard-dark .text-\[\#065f46\]:not(.invoice-a4-sheet *),
+.dashboard-dark .text-emerald-700:not(.invoice-a4-sheet *) {
   color: #34d399 !important;
 }
 
 /* Keep A4 invoice/quote paper preview crisp white even in dark mode */
-.dashboard-dark .invoice-a4-sheet,
-.dashboard-dark .invoice-a4-sheet .bg-white {
+.dashboard-dark .invoice-a4-sheet {
   background-color: #ffffff !important;
   color: #0f172a !important;
-}
-.dashboard-dark .invoice-a4-sheet .text-slate-900 {
-  color: #0f172a !important;
-}
-.dashboard-dark .invoice-a4-sheet .text-slate-600,
-.dashboard-dark .invoice-a4-sheet .text-slate-700 {
-  color: #334155 !important;
-}
-.dashboard-dark .invoice-a4-sheet .text-slate-500 {
-  color: #64748b !important;
-}
-.dashboard-dark .invoice-a4-sheet .border-slate-200 {
-  border-color: #e2e8f0 !important;
 }
