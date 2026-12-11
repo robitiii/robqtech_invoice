@@ -14,7 +14,10 @@ import {
   ArrowRight,
   BarChart3,
   BellRing,
+  Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Code2,
   Copy,
@@ -72,8 +75,6 @@ type NavSection =
   | "quotes"
   | "clients"
   | "reports"
-  | "items"
-  | "expenses"
   | "automation"
   | "payments"
   | "developer"
@@ -177,6 +178,9 @@ export default function DashboardPage() {
   const [reportPeriod, setReportPeriod] = useState<
     "this_month" | "3m" | "6m" | "12m" | "all"
   >("12m");
+  const [calMonthOffset, setCalMonthOffset] = useState<number>(0);
+  const [selectedCalDate, setSelectedCalDate] = useState<string | null>(null);
+  const [calFilter, setCalFilter] = useState<"active" | "all">("active");
   const [savingProfile, setSavingProfile] = useState(false);
   const [editingPayments, setEditingPayments] = useState(false);
   const [bankForm, setBankForm] = useState({
@@ -668,13 +672,6 @@ export default function DashboardPage() {
         { id: "quotes", label: "Quotes", icon: FileSpreadsheet },
         { id: "clients", label: "Clients", icon: Users },
         { id: "reports", label: "Reports", icon: BarChart3 },
-      ],
-    },
-    {
-      group: "Manage",
-      links: [
-        { id: "items", label: "Items", icon: FolderOpen },
-        { id: "expenses", label: "Expenses", icon: Wallet },
       ],
     },
     {
@@ -1658,14 +1655,6 @@ export default function DashboardPage() {
                           </Link>
                           <button
                             type="button"
-                            onClick={() => selectSection("expenses")}
-                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
-                          >
-                            <Plus className="h-3 w-3" />
-                            <span>Expense</span>
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => selectSection("clients")}
                             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
                           >
@@ -2019,177 +2008,427 @@ export default function DashboardPage() {
                     );
                   })()}
 
-                  {/* SECTION: ITEMS CATALOG */}
-                  {section === "items" && (
-                    <div className="space-y-4">
-                      <h1 className="text-xl font-bold text-slate-900">
-                        Saved Items &amp; Services
-                      </h1>
-                      <form
-                        onSubmit={handleAddCatalogItem}
-                        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4"
-                      >
-                        <input
-                          required
-                          type="text"
-                          placeholder="Service or product description"
-                          value={itemDesc}
-                          onChange={(e) => setItemDesc(e.target.value)}
-                          className="flex-1 min-w-[200px] rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                        />
-                        <input
-                          required
-                          type="number"
-                          step="any"
-                          placeholder="Unit Rate (ZAR)"
-                          value={itemRate}
-                          onChange={(e) => setItemRate(e.target.value)}
-                          className="w-36 rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
-                        />
-                        <button
-                          type="submit"
-                          className="rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
-                        >
-                          Add Item
-                        </button>
-                      </form>
+                  {/* SECTION: AUTOMATION & CALENDAR TRACKER */}
+                  {section === "automation" && (() => {
+                    const baseDate = nowMs > 0 ? new Date(nowMs) : null;
+                    const viewDate = baseDate
+                      ? new Date(
+                          baseDate.getFullYear(),
+                          baseDate.getMonth() + calMonthOffset,
+                          1
+                        )
+                      : null;
+                    const year = viewDate?.getFullYear() ?? 2026;
+                    const monthIdx = viewDate?.getMonth() ?? 0;
+                    const monthLabel = viewDate
+                      ? viewDate.toLocaleString("en-US", {
+                          month: "long",
+                          year: "numeric",
+                        })
+                      : "Calendar";
+                    const daysInMonth = viewDate
+                      ? new Date(year, monthIdx + 1, 0).getDate()
+                      : 30;
+                    const firstWeekday = viewDate
+                      ? (new Date(year, monthIdx, 1).getDay() + 6) % 7
+                      : 0; // Monday = 0
+                    const todayIso = baseDate
+                      ? `${baseDate.getFullYear()}-${String(
+                          baseDate.getMonth() + 1
+                        ).padStart(2, "0")}-${String(
+                          baseDate.getDate()
+                        ).padStart(2, "0")}`
+                      : "";
 
-                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-                        {items.length === 0 ? (
-                          <p className="py-10 text-center text-xs text-slate-500">
-                            No saved catalog items yet.
-                          </p>
-                        ) : (
-                          items.map((item) => (
-                            <div
-                              key={item.id}
-                              className="flex items-center justify-between px-4 py-3 text-xs"
-                            >
-                              <span className="font-semibold text-slate-800">
-                                {item.description}
+                    const trackedAll = nonQuotes.filter(
+                      (i) => i.status !== "DRAFT"
+                    );
+                    const trackedActive = trackedAll.filter(
+                      (i) => i.status === "SENT" || i.status === "OVERDUE"
+                    );
+                    const autoRemindOnCount = trackedActive.filter(
+                      (i) => i.autoRemind
+                    ).length;
+
+                    const getInvoiceDateKey = (inv: DashboardInvoice) =>
+                      (
+                        inv.dueDate ||
+                        inv.sentAt?.slice(0, 10) ||
+                        inv.updatedAt?.slice(0, 10) ||
+                        ""
+                      ).slice(0, 10);
+
+                    const byDate = trackedAll.reduce<
+                      Record<string, DashboardInvoice[]>
+                    >((acc, inv) => {
+                      const key = getInvoiceDateKey(inv);
+                      if (!key) return acc;
+                      acc[key] = [...(acc[key] ?? []), inv];
+                      return acc;
+                    }, {});
+
+                    const scheduleList = (
+                      calFilter === "active" ? trackedActive : trackedAll
+                    )
+                      .filter((inv) =>
+                        selectedCalDate
+                          ? getInvoiceDateKey(inv) === selectedCalDate
+                          : true
+                      )
+                      .sort((a, b) =>
+                        getInvoiceDateKey(a).localeCompare(getInvoiceDateKey(b))
+                      );
+
+                    return (
+                      <div className="space-y-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h1 className="text-xl font-bold text-slate-900">
+                              Automation &amp; Due-Date Calendar
+                            </h1>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              See every tracked invoice, when it was sent, when
+                              it&apos;s due, and when automated email reminders
+                              go out.
+                            </p>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-bold text-[#0369a1]">
+                            <Zap className="h-3.5 w-3.5" />
+                            <span>Daily Check: 09:00 SAST</span>
+                          </span>
+                        </div>
+
+                        {/* Top 3 Control KPIs */}
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                            <p className="text-xs font-medium text-slate-500">
+                              Active Invoices Tracked
+                            </p>
+                            <p className="mt-1 font-mono text-2xl font-extrabold text-slate-900">
+                              {trackedActive.length}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {pendingList.length} pending &middot;{" "}
+                              {overdueList.length} overdue
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                            <p className="text-xs font-medium text-slate-500">
+                              Auto-Remind Enabled
+                            </p>
+                            <p className="mt-1 font-mono text-2xl font-extrabold text-[#065f46]">
+                              {autoRemindOnCount}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              Up to 3 follow-ups (3+ days apart)
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                            <p className="text-xs font-medium text-slate-500">
+                              Settled &amp; Stopped
+                            </p>
+                            <p className="mt-1 font-mono text-2xl font-extrabold text-[#0284c7]">
+                              {paidList.length}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              Reminders automatically stop when paid
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Calendar + Tracked Schedule */}
+                        <div className="grid gap-5 lg:grid-cols-12">
+                          {/* Monthly Calendar */}
+                          <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <Calendar className="h-4 w-4 text-[#0284c7]" />
+                                <h2 className="text-sm font-bold text-slate-900">
+                                  {monthLabel}
+                                </h2>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCalMonthOffset((o) => o - 1)
+                                  }
+                                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+                                  aria-label="Previous month"
+                                >
+                                  <ChevronLeft className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCalMonthOffset(0);
+                                    setSelectedCalDate(null);
+                                  }}
+                                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Today
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCalMonthOffset((o) => o + 1)
+                                  }
+                                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+                                  aria-label="Next month"
+                                >
+                                  <ChevronRight className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              <span>Mon</span>
+                              <span>Tue</span>
+                              <span>Wed</span>
+                              <span>Thu</span>
+                              <span>Fri</span>
+                              <span>Sat</span>
+                              <span>Sun</span>
+                            </div>
+
+                            <div className="grid grid-cols-7 gap-1.5">
+                              {Array.from({ length: firstWeekday }).map(
+                                (_, idx) => (
+                                  <div
+                                    key={`empty-${idx}`}
+                                    className="h-14 rounded-xl bg-slate-50/40"
+                                  />
+                                )
+                              )}
+                              {Array.from({ length: daysInMonth }).map(
+                                (_, idx) => {
+                                  const dayNum = idx + 1;
+                                  const iso = `${year}-${String(
+                                    monthIdx + 1
+                                  ).padStart(2, "0")}-${String(dayNum).padStart(
+                                    2,
+                                    "0"
+                                  )}`;
+                                  const dayInvoices = byDate[iso] ?? [];
+                                  const isSelected = selectedCalDate === iso;
+                                  const isToday = iso === todayIso;
+                                  const hasOverdue = dayInvoices.some(
+                                    (d) => d.status === "OVERDUE"
+                                  );
+                                  const hasPending = dayInvoices.some(
+                                    (d) => d.status === "SENT"
+                                  );
+                                  const hasPaid = dayInvoices.some(
+                                    (d) => d.status === "PAID"
+                                  );
+
+                                  return (
+                                    <button
+                                      key={iso}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedCalDate((prev) =>
+                                          prev === iso ? null : iso
+                                        )
+                                      }
+                                      className={`flex h-14 flex-col items-start justify-between rounded-xl border p-1.5 text-left transition ${
+                                        isSelected
+                                          ? "border-[#0284c7] bg-sky-50/70 ring-1 ring-[#0284c7]"
+                                          : isToday
+                                          ? "border-slate-400 bg-slate-50"
+                                          : "border-slate-200 bg-white hover:bg-slate-50"
+                                      }`}
+                                    >
+                                      <span
+                                        className={`font-mono text-[11px] font-bold ${
+                                          isToday
+                                            ? "text-[#0284c7]"
+                                            : "text-slate-700"
+                                        }`}
+                                      >
+                                        {dayNum}
+                                      </span>
+                                      {dayInvoices.length > 0 && (
+                                        <div className="flex w-full items-center justify-between gap-1">
+                                          <div className="flex items-center gap-0.5">
+                                            {hasOverdue && (
+                                              <span className="h-2 w-2 rounded-full bg-rose-500" />
+                                            )}
+                                            {hasPending && (
+                                              <span className="h-2 w-2 rounded-full bg-[#0284c7]" />
+                                            )}
+                                            {hasPaid && (
+                                              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                                            )}
+                                          </div>
+                                          <span className="font-mono text-[9px] font-bold text-slate-500">
+                                            {dayInvoices.length}
+                                          </span>
+                                        </div>
+                                      )}
+                                    </button>
+                                  );
+                                }
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2 w-2 rounded-full bg-[#0284c7]" />
+                                Due / Pending
                               </span>
-                              <div className="flex items-center gap-3">
-                                <span className="font-mono font-bold text-slate-900">
-                                  {formatCurrency(item.unitRate, "ZAR")}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleDeleteCatalog("item", item.id)
-                                  }
-                                  className="text-rose-500 hover:text-rose-700"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                                Overdue
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                                Paid
+                              </span>
                             </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
+                          </div>
 
-                  {/* SECTION: EXPENSES */}
-                  {section === "expenses" && (
-                    <div className="space-y-4">
-                      <h1 className="text-xl font-bold text-slate-900">
-                        Expenses
-                      </h1>
-                      <form
-                        onSubmit={handleAddExpense}
-                        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4"
-                      >
-                        <input
-                          required
-                          type="text"
-                          placeholder="Expense description"
-                          value={expTitle}
-                          onChange={(e) => setExpTitle(e.target.value)}
-                          className="flex-1 min-w-[180px] rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Category"
-                          value={expCategory}
-                          onChange={(e) => setExpCategory(e.target.value)}
-                          className="w-40 rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                        />
-                        <input
-                          required
-                          type="number"
-                          step="any"
-                          placeholder="Amount (ZAR)"
-                          value={expAmount}
-                          onChange={(e) => setExpAmount(e.target.value)}
-                          className="w-32 rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
-                        />
-                        <button
-                          type="submit"
-                          className="rounded-xl bg-[#0f172a] px-4 py-2 text-xs font-bold text-white hover:bg-[#0284c7]"
-                        >
-                          Log Expense
-                        </button>
-                      </form>
+                          {/* Tracked Invoice Schedule */}
+                          <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
+                            <div className="space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-sm font-bold text-slate-900">
+                                  {selectedCalDate
+                                    ? `Due ${formatDisplayDate(selectedCalDate)}`
+                                    : "Tracked Email Schedule"}
+                                </h2>
+                                <div className="flex items-center gap-1.5">
+                                  {selectedCalDate && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedCalDate(null)}
+                                      className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-200"
+                                    >
+                                      Show all
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCalFilter((f) =>
+                                        f === "active" ? "all" : "active"
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                                  >
+                                    {calFilter === "active"
+                                      ? "Active only"
+                                      : "All invoices"}
+                                  </button>
+                                </div>
+                              </div>
 
-                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-                        {expenses.length === 0 ? (
-                          <p className="py-10 text-center text-xs text-slate-500">
-                            No expenses logged yet.
-                          </p>
-                        ) : (
-                          expenses.map((exp) => (
-                            <div
-                              key={exp.id}
-                              className="flex items-center justify-between px-4 py-3 text-xs"
-                            >
-                              <div>
-                                <span className="font-semibold text-slate-900">
-                                  {exp.title}
-                                </span>
-                                <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
-                                  {exp.category}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-3">
-                                <span className="font-mono font-bold text-rose-600">
-                                  -{formatCurrency(exp.amount, "ZAR")}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleDeleteCatalog("expense", exp.id)
-                                  }
-                                  className="text-rose-500 hover:text-rose-700"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
+                              {scheduleList.length === 0 ? (
+                                <p className="py-8 text-center text-xs text-slate-500">
+                                  {selectedCalDate
+                                    ? "No invoices due on this date."
+                                    : "No tracked invoices yet. Send an invoice from the workspace to monitor it here."}
+                                </p>
+                              ) : (
+                                <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto pr-1">
+                                  {scheduleList.map((inv) => (
+                                    <div
+                                      key={inv.id}
+                                      className="py-3 space-y-2 text-xs"
+                                    >
+                                      <div className="flex items-start justify-between gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            openInvoiceDetail(inv.id)
+                                          }
+                                          className="text-left"
+                                        >
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="font-mono font-bold text-[#0369a1] hover:underline">
+                                              #{inv.documentNumber}
+                                            </span>
+                                            <span
+                                              className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ring-1 ${STATUS_BADGE[inv.status]}`}
+                                            >
+                                              {inv.status}
+                                            </span>
+                                          </div>
+                                          <p className="mt-0.5 font-medium text-slate-800">
+                                            {inv.clientName || "Unnamed Client"}
+                                          </p>
+                                        </button>
+                                        <span className="font-mono font-bold text-slate-900">
+                                          {formatCurrency(
+                                            inv.total,
+                                            inv.currency
+                                          )}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                                        <span>
+                                          Sent:{" "}
+                                          {inv.sentAt
+                                            ? formatDisplayDate(
+                                                inv.sentAt.slice(0, 10)
+                                              )
+                                            : "—"}{" "}
+                                          &bull; Due:{" "}
+                                          {inv.dueDate
+                                            ? formatDisplayDate(inv.dueDate)
+                                            : "—"}
+                                        </span>
+                                        <span>
+                                          {inv.status === "PAID"
+                                            ? "Settled • Stopped"
+                                            : `${inv.reminderCount}/3 emails sent`}
+                                        </span>
+                                      </div>
+
+                                      {inv.status !== "PAID" && (
+                                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                                          <button
+                                            type="button"
+                                            disabled={busyId === inv.id}
+                                            onClick={() =>
+                                              handleStatusUpdate(inv.id, {
+                                                autoRemind: !inv.autoRemind,
+                                              })
+                                            }
+                                            className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition ${
+                                              inv.autoRemind
+                                                ? "bg-emerald-50 text-[#065f46] border border-emerald-200"
+                                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                                            }`}
+                                          >
+                                            {inv.autoRemind
+                                              ? "Auto-Remind: ON"
+                                              : "Auto-Remind: OFF"}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={busyId === inv.id}
+                                            onClick={() => handleRemind(inv.id)}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-[#0369a1] hover:bg-sky-100"
+                                          >
+                                            <BellRing className="h-3 w-3" />
+                                            <span>Notify Now</span>
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
-                          ))
-                        )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  )}
-
-                  {/* SECTION: AUTOMATION */}
-                  {section === "automation" && (
-                    <div className="space-y-4">
-                      <h1 className="text-xl font-bold text-slate-900">
-                        Overdue Automation
-                      </h1>
-                      <div className="rounded-2xl border border-slate-200 bg-white p-5 text-xs space-y-2">
-                        <p className="font-bold text-slate-900">
-                          Daily Schedule: 09:00 SAST (07:00 UTC)
-                        </p>
-                        <p className="text-slate-600">
-                          Any unpaid <strong>SENT</strong> invoice past its due
-                          date is automatically marked <strong>OVERDUE</strong>.
-                          For Pro accounts, up to 3 polite follow-up emails are
-                          sent (3+ days apart) when Auto-Remind is ON.
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* SECTION: PAYMENTS */}
                   {section === "payments" && (

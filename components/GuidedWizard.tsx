@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Building2,
   Check,
-  ClipboardPaste,
   CloudUpload,
   Download,
   Landmark,
@@ -18,7 +17,6 @@ import {
   Plus,
   Send,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -28,7 +26,6 @@ import {
   formatCurrency,
   getDocumentHeading,
 } from "@/lib/invoice-utils";
-import { parseMessageToInvoiceData } from "@/lib/smart-parse";
 import {
   DocumentType,
   DueDatePreset,
@@ -87,50 +84,12 @@ export function GuidedWizard({
     () => !invoice.sender.name.trim()
   );
   const [businessSavedFlash, setBusinessSavedFlash] = useState(false);
-  const [showPasteBox, setShowPasteBox] = useState(false);
-  const [rawPaste, setRawPaste] = useState("");
-  const [parseFeedback, setParseFeedback] = useState<string | null>(null);
   const [copiedIntake, setCopiedIntake] = useState(false);
 
   const totals = calculateInvoiceTotals(invoice);
   const heading = getDocumentHeading(invoice.documentType, invoice.vatRegistered);
   const isSignedIn = Boolean(entitlements?.authenticated);
   const canUseClientDirectory = Boolean(entitlements?.canUseClientDirectory);
-
-  function handleSmartParse() {
-    const parsed = parseMessageToInvoiceData(rawPaste);
-    if (
-      !parsed.clientName &&
-      !parsed.clientEmail &&
-      !parsed.clientPhone &&
-      parsed.items.length === 0
-    ) {
-      setParseFeedback(
-        "Could not detect items or contact info. Try including prices like '2x Design R1500' or an email."
-      );
-      return;
-    }
-
-    onChange({
-      ...invoice,
-      client: {
-        ...invoice.client,
-        ...(parsed.clientName ? { name: parsed.clientName } : {}),
-        ...(parsed.clientEmail ? { email: parsed.clientEmail } : {}),
-        ...(parsed.clientPhone ? { phone: parsed.clientPhone } : {}),
-        ...(parsed.clientVatNumber
-          ? { vatNumber: parsed.clientVatNumber }
-          : {}),
-      },
-      items: parsed.items.length > 0 ? parsed.items : invoice.items,
-    });
-
-    setParseFeedback(
-      `Filled ${parsed.items.length} item(s)${parsed.clientName ? ` for ${parsed.clientName}` : ""}.`
-    );
-    setShowPasteBox(false);
-    setRawPaste("");
-  }
 
   function handleCopyIntakeLink() {
     if (!isSignedIn || !entitlements?.userId) {
@@ -442,52 +401,6 @@ export function GuidedWizard({
           );
         })}
       </nav>
-
-      {/* Paste from WhatsApp / Email Banner */}
-      <div className="rounded-xl border border-sky-200/80 bg-sky-50/50 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#0284c7]" />
-            <span className="text-xs font-bold text-slate-900">
-              Paste from WhatsApp or Email
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowPasteBox((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0369a1] ring-1 ring-sky-200 transition hover:bg-sky-50"
-          >
-            <ClipboardPaste className="h-3 w-3" />
-            <span>{showPasteBox ? "Hide" : "Auto-Fill"}</span>
-          </button>
-        </div>
-
-        {parseFeedback && (
-          <p className="mt-1.5 text-[11px] font-medium text-[#065f46]">
-            {parseFeedback}
-          </p>
-        )}
-
-        {showPasteBox && (
-          <div className="mt-2.5 space-y-2">
-            <textarea
-              rows={3}
-              placeholder="Paste a message, e.g.: Invoice Thabo at Kasi Coffee, thabo@kasi.co.za, 082 555 0199 — 2x Website Maintenance R1500, 1x Logo Design R2500"
-              value={rawPaste}
-              onChange={(e) => setRawPaste(e.target.value)}
-              className={inputClass}
-            />
-            <button
-              type="button"
-              onClick={handleSmartParse}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0284c7] py-2 text-xs font-bold text-white transition hover:bg-[#0369a1]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Extract Client &amp; Line Items</span>
-            </button>
-          </div>
-        )}
-      </div>
 
       {/* STEP 1: Who is this invoice for? */}
       {step === 1 && (
