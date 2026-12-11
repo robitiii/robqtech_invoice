@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { connection, NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
+import { getUserEntitlements } from "@/lib/entitlements";
 import { BusinessProfile } from "@/types/invoice";
 
 export async function GET() {
@@ -49,7 +50,13 @@ export async function PUT(req: NextRequest) {
 
     await ensureSchema();
     const sql = getSql();
-    const payload = JSON.stringify(body.profile);
+    const entitlements = await getUserEntitlements(userId);
+    const sanitizedProfile: BusinessProfile = {
+      ...body.profile,
+      logoDataUrl:
+        entitlements.plan === "PRO" ? body.profile.logoDataUrl ?? null : null,
+    };
+    const payload = JSON.stringify(sanitizedProfile);
 
     await sql`
       INSERT INTO business_profiles (user_id, profile_json, updated_at)

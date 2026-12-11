@@ -59,9 +59,14 @@ export async function POST(req: NextRequest) {
     const sql = getSql();
     const entitlements = await getUserEntitlements(userId);
 
-    // Enforce Standard/Pro guardrails on branding & pay-now
+    // Enforce Standard/Pro guardrails on branding, logo, & pay-now
     const sanitizedInvoice: Invoice = {
       ...inv,
+      sender: {
+        ...inv.sender,
+        logoDataUrl:
+          entitlements.plan === "PRO" ? inv.sender.logoDataUrl ?? null : null,
+      },
       removeBranding: entitlements.canRemoveBranding
         ? inv.removeBranding
         : false,

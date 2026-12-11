@@ -548,35 +548,46 @@ export function InvoiceEditor({
           {/* Logo & Accent Color */}
           <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
             <div>
-              <span className={labelClass}>Business Logo</span>
-              <div className="flex items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
-                  <Upload className="h-3.5 w-3.5 text-slate-500" />
-                  <span>
-                    {invoice.sender.logoDataUrl ? "Change Logo" : "Upload Logo"}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    className="sr-only"
-                  />
-                </label>
-                {invoice.sender.logoDataUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => updateSender("logoDataUrl", null)}
-                    className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
-                  >
-                    Remove
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                    <ImagePlus className="h-3.5 w-3.5" />
-                    PNG/SVG &lt; 1MB
-                  </span>
-                )}
-              </div>
+              <span className={labelClass}>Business Logo (Pro)</span>
+              {entitlements?.plan === "PRO" ? (
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                    <Upload className="h-3.5 w-3.5 text-slate-500" />
+                    <span>
+                      {invoice.sender.logoDataUrl ? "Change Logo" : "Upload Logo"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                  {invoice.sender.logoDataUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => updateSender("logoDataUrl", null)}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      PNG/SVG &lt; 1MB
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenProModal("UPGRADE_CTA")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs font-semibold text-[#0369a1] transition hover:bg-sky-100"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>Upgrade to Pro to Upload Logo</span>
+                </button>
+              )}
             </div>
 
             <div>

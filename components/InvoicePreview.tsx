@@ -50,16 +50,36 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
       {/* Exact A4 Sheet: 210mm x 297mm */}
       <article
         id="invoice-a4-sheet"
-        className="invoice-a4-sheet relative flex w-[210mm] min-h-[297mm] flex-col justify-between bg-white text-slate-900 shadow-[0_12px_40px_-12px_rgba(15,23,42,0.18)] ring-1 ring-slate-200/90 print:shadow-none print:ring-0"
+        className="invoice-a4-sheet relative flex w-[210mm] min-h-[297mm] flex-col justify-between overflow-hidden bg-white text-slate-900 shadow-[0_12px_40px_-12px_rgba(15,23,42,0.18)] ring-1 ring-slate-200/90 print:shadow-none print:ring-0"
         style={{ padding: "16mm 16mm 14mm 16mm" }}
       >
         {/* Top Accent Bar */}
         <div
-          className="absolute inset-x-0 top-0 h-2 print:h-2"
+          className="absolute inset-x-0 top-0 z-10 h-2 print:h-2"
           style={{ backgroundColor: accent }}
         />
 
-        <div>
+        {/* Free-Tier Centered Diagonal Watermark (underneath all text) */}
+        {!invoice.removeBranding && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden select-none"
+          >
+            <div className="flex -rotate-30 flex-col items-center justify-center gap-3 opacity-[0.07]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/robqtech-logo.jpg"
+                alt=""
+                className="h-36 w-36 object-contain grayscale"
+              />
+              <span className="whitespace-nowrap text-3xl font-light uppercase tracking-[0.24em] text-slate-900">
+                RobQTech Invoicing
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="relative z-10">
           {/* Header Row */}
           <header className="flex items-start justify-between gap-6 border-b border-slate-200 pb-6 pt-1">
             <div className="flex items-start gap-4">
@@ -347,7 +367,7 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
         </div>
 
         {/* Bottom Notes, Signature & Free Attribution Footer */}
-        <footer className="mt-8 border-t border-slate-200 pt-4">
+        <footer className="relative z-10 mt-8 border-t border-slate-200 pt-4">
           <div className="grid grid-cols-12 items-end gap-6">
             <div className="col-span-8">
               {invoice.notes && (
@@ -375,7 +395,7 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
               <span className="inline-flex items-center gap-1.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/robqtech-logo.png"
+                  src="/robqtech-logo.jpg"
                   alt=""
                   aria-hidden="true"
                   className="h-4 w-4 object-contain opacity-85"

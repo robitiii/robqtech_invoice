@@ -272,9 +272,12 @@ export function GuidedWizard({
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <ImagePlus className="h-3.5 w-3.5 text-[#0284c7]" />
-                  <span>Business Logo (Optional)</span>
+                  <span>Business Logo</span>
+                  <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#0369a1] ring-1 ring-sky-200">
+                    Pro
+                  </span>
                 </div>
-                {invoice.sender.logoDataUrl && (
+                {entitlements?.plan === "PRO" && invoice.sender.logoDataUrl && (
                   <button
                     type="button"
                     onClick={() =>
@@ -289,32 +292,45 @@ export function GuidedWizard({
                   </button>
                 )}
               </div>
-              <div className="flex items-center gap-3">
-                {invoice.sender.logoDataUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={invoice.sender.logoDataUrl}
-                    alt="Business logo"
-                    className="h-12 w-12 rounded-xl border border-slate-200 bg-white object-contain p-1"
-                  />
-                ) : (
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
-                    <ImagePlus className="h-4 w-4" />
-                  </div>
-                )}
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                  <ImagePlus className="h-3.5 w-3.5 text-[#0284c7]" />
-                  <span>
-                    {invoice.sender.logoDataUrl ? "Change Logo" : "Upload Logo"}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleWizardLogoChange}
-                    className="hidden"
-                  />
-                </label>
-              </div>
+              {entitlements?.plan === "PRO" ? (
+                <div className="flex items-center gap-3">
+                  {invoice.sender.logoDataUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={invoice.sender.logoDataUrl}
+                      alt="Business logo"
+                      className="h-12 w-12 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                      <ImagePlus className="h-4 w-4" />
+                    </div>
+                  )}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <ImagePlus className="h-3.5 w-3.5 text-[#0284c7]" />
+                    <span>
+                      {invoice.sender.logoDataUrl
+                        ? "Change Logo"
+                        : "Upload Logo"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleWizardLogoChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenProModal("UPGRADE_CTA")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs font-semibold text-[#0369a1] transition hover:bg-sky-100"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>Upload Custom Business Logo (Pro)</span>
+                </button>
+              )}
             </div>
 
             <div className="border-t border-slate-200 pt-2.5">

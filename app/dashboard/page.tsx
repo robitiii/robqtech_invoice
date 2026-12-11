@@ -2964,29 +2964,46 @@ export default function DashboardPage() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0284c7] px-3.5 py-2 font-bold text-white transition hover:bg-[#0369a1]">
-                              <ImagePlus className="h-3.5 w-3.5" />
-                              <span>
-                                {profile?.logoDataUrl
-                                  ? "Change Logo"
-                                  : "Upload Logo"}
-                              </span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                disabled={savingProfile}
-                                onChange={handleDashboardLogoUpload}
-                                className="hidden"
-                              />
-                            </label>
-                            {profile?.logoDataUrl && (
+                            {entitlements?.plan === "PRO" ? (
+                              <>
+                                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0284c7] px-3.5 py-2 font-bold text-white transition hover:bg-[#0369a1]">
+                                  <ImagePlus className="h-3.5 w-3.5" />
+                                  <span>
+                                    {profile?.logoDataUrl
+                                      ? "Change Logo"
+                                      : "Upload Logo"}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    disabled={savingProfile}
+                                    onChange={handleDashboardLogoUpload}
+                                    className="hidden"
+                                  />
+                                </label>
+                                {profile?.logoDataUrl && (
+                                  <button
+                                    type="button"
+                                    disabled={savingProfile}
+                                    onClick={() =>
+                                      handleSaveDashboardLogo(null)
+                                    }
+                                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </>
+                            ) : (
                               <button
                                 type="button"
-                                disabled={savingProfile}
-                                onClick={() => handleSaveDashboardLogo(null)}
-                                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                onClick={() =>
+                                  setProModalFeature("UPGRADE_CTA")
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1a73e8] px-3.5 py-2 font-bold text-white transition hover:bg-[#1557b0]"
                               >
-                                Remove
+                                <Sparkles className="h-3.5 w-3.5" />
+                                <span>Upgrade to Pro for Logo</span>
                               </button>
                             )}
                           </div>
