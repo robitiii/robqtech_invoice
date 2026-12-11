@@ -9,7 +9,9 @@ import {
   Building2,
   Check,
   CloudUpload,
+  CreditCard,
   Download,
+  ExternalLink,
   ImagePlus,
   Landmark,
   Link2,
@@ -892,6 +894,87 @@ export function GuidedWizard({
                   Over R5,000: SARS requires the client&apos;s physical address
                   and VAT number (if registered).
                 </span>
+              </div>
+            )}
+          </div>
+
+          {/* Optional Online Payment Link (PayFast / Yoco) */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <CreditCard className="h-3.5 w-3.5 text-[#0284c7]" />
+                  <p className="text-xs font-bold text-slate-900">
+                    Online Payment Link (PayFast / Yoco)
+                  </p>
+                  <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#0369a1] ring-1 ring-sky-200">
+                    Pro
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Optional: embed a Pay Now button on your hosted invoice
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={
+                  Boolean(entitlements?.canEmbedPayNow) && invoice.payNowEnabled
+                }
+                onClick={() => {
+                  if (!entitlements?.canEmbedPayNow) {
+                    onOpenProModal("PAY_NOW_LINK");
+                    return;
+                  }
+                  onChange({
+                    ...invoice,
+                    payNowEnabled: !invoice.payNowEnabled,
+                  });
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  entitlements?.canEmbedPayNow && invoice.payNowEnabled
+                    ? "bg-[#065f46]"
+                    : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                    entitlements?.canEmbedPayNow && invoice.payNowEnabled
+                      ? "translate-x-5"
+                      : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {entitlements?.canEmbedPayNow && invoice.payNowEnabled && (
+              <div className="mt-3 space-y-2 border-t border-slate-200 pt-2.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Your Yoco or PayFast Payment Link
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://pay.yoco.com/... or https://payf.st/..."
+                  value={invoice.payNowUrl}
+                  onChange={(e) =>
+                    onChange({ ...invoice, payNowUrl: e.target.value })
+                  }
+                  className={inputClass}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span>
+                    Want automatic links generated per invoice via Yoco/PayFast?
+                  </span>
+                  <a
+                    href="https://robqtech.co.za/ticket"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#0284c7] hover:underline"
+                  >
+                    <span>Request Integration</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
               </div>
             )}
           </div>

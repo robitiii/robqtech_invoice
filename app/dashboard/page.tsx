@@ -2743,6 +2743,18 @@ export default function DashboardPage() {
                               <p className="mt-1 font-mono font-semibold text-slate-900">
                                 {profile?.customDomain || "Default (robqtech.co.za)"}
                               </p>
+                              {profile?.customDomain && (
+                                <a
+                                  href="https://robqtech.co.za/ticket"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:underline"
+                                >
+                                  <span>
+                                    Requires Support Setup (DNS &amp; SSL) &rarr;
+                                  </span>
+                                </a>
+                              )}
                             </div>
                           </div>
 
@@ -2880,6 +2892,18 @@ export default function DashboardPage() {
                               }
                               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
                             />
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              Requires Support Setup —{" "}
+                              <a
+                                href="https://robqtech.co.za/ticket"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[#0284c7] hover:underline"
+                              >
+                                open a ticket
+                              </a>{" "}
+                              so our team configures your DNS &amp; SSL.
+                            </p>
                           </div>
                         </div>
 

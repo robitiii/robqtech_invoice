@@ -1150,18 +1150,30 @@ export function InvoiceEditor({
               )}
             </div>
             {canEmbedPayNow && invoice.payNowEnabled && (
-              <div className="mt-3 border-t border-slate-200 pt-2.5">
+              <div className="mt-3 space-y-2 border-t border-slate-200 pt-2.5">
                 <label htmlFor="paynow-url" className={labelClass}>
                   Payment Link URL
                 </label>
                 <input
                   id="paynow-url"
                   type="url"
-                  placeholder="https://payf.st/..."
+                  placeholder="https://pay.yoco.com/... or https://payf.st/..."
                   value={invoice.payNowUrl}
                   onChange={(e) => updateField("payNowUrl", e.target.value)}
                   className={inputClass}
                 />
+                <p className="text-[11px] text-slate-500">
+                  Want our system to auto-generate PayFast or Yoco links for
+                  every invoice?{" "}
+                  <a
+                    href="https://robqtech.co.za/ticket"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#0284c7] hover:underline"
+                  >
+                    Request Gateway Setup &rarr;
+                  </a>
+                </p>
               </div>
             )}
           </div>
@@ -1203,12 +1215,20 @@ export function InvoiceEditor({
                   className={inputClass}
                 />
                 <p className="text-[11px] text-slate-500">
-                  Point a <code className="rounded bg-slate-200/70 px-1">CNAME</code>{" "}
-                  record for this subdomain to{" "}
-                  <code className="rounded bg-slate-200/70 px-1">
-                    cname.vercel-dns.com
-                  </code>{" "}
-                  and add it in Vercel Domains.
+                  <strong className="text-slate-700">
+                    Requires Support Setup:
+                  </strong>{" "}
+                  Custom domain DNS &amp; SSL cannot be activated automatically
+                  just by typing your domain. Save your desired subdomain and{" "}
+                  <a
+                    href="https://robqtech.co.za/ticket"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#0284c7] hover:underline"
+                  >
+                    contact RobQTech Support &rarr;
+                  </a>{" "}
+                  to complete setup.
                 </p>
               </div>
             )}
