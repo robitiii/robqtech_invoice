@@ -1,3 +1,4 @@
+import { clerkClient } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { getUserEntitlements } from "@/lib/entitlements";
@@ -200,7 +201,19 @@ export async function POST(
   // Send emails via Resend (owner notification + client invoice link if autoConvert)
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
-    const ownerEmail = ownerProfile?.email || quote.sender.email;
+    let ownerEmail = ownerProfile?.email || quote.sender.email;
+    if (!ownerEmail) {
+      try {
+        const clerk = await clerkClient();
+        const ownerUser = await clerk.users.getUser(ownerId);
+        ownerEmail =
+          ownerUser.primaryEmailAddress?.emailAddress ??
+          ownerUser.emailAddresses?.[0]?.emailAddress ??
+          "";
+      } catch {
+        // ignore Clerk lookup errors
+      }
+    }
     const totals = calculateInvoiceTotals(quote);
     const amountLabel = formatCurrency(totals.total, quote.currency);
     const senderName =
