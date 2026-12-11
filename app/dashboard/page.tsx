@@ -13,6 +13,7 @@ import {
   AlertCircle,
   ArrowRight,
   BarChart3,
+  Bell,
   BellRing,
   Calendar,
   CheckCircle2,
@@ -62,6 +63,7 @@ import {
   triggerPdfDownload,
 } from "@/lib/pdf-export";
 import {
+  AppNotification,
   BusinessProfile,
   CurrencyCode,
   DocumentStatus,
@@ -97,6 +99,9 @@ interface DashboardInvoice {
   sentAt?: string | null;
   paidAt?: string | null;
   updatedAt?: string;
+  approvedAt?: string | null;
+  approvedBy?: string | null;
+  convertedInvoiceId?: string | null;
 }
 
 interface DashboardClient {
@@ -154,6 +159,8 @@ export default function DashboardPage() {
     null
   );
   const [keys, setKeys] = useState<ApiKeyRow[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -236,7 +243,7 @@ export default function DashboardPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, cliRes, entRes, keyRes, catRes, profRes] =
+      const [invRes, cliRes, entRes, keyRes, catRes, profRes, notifRes] =
         await Promise.all([
           fetch("/api/v1/invoices"),
           fetch("/api/v1/clients"),
@@ -244,6 +251,7 @@ export default function DashboardPage() {
           fetch("/api/keys"),
           fetch("/api/catalog"),
           fetch("/api/profile"),
+          fetch("/api/notifications"),
         ]);
 
       if (invRes.ok) {
@@ -272,6 +280,12 @@ export default function DashboardPage() {
       if (profRes.ok) {
         const p = (await profRes.json()) as { profile: BusinessProfile | null };
         setProfile(p.profile);
+      }
+      if (notifRes.ok) {
+        const n = (await notifRes.json()) as {
+          notifications: AppNotification[];
+        };
+        setNotifications(n.notifications ?? []);
       }
     } finally {
       setLoading(false);
@@ -356,6 +370,48 @@ export default function DashboardPage() {
       }
       setProfile(updatedProfile);
       showToast(logoDataUrl ? "Business logo saved!" : "Business logo removed.");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleMarkNotificationsRead() {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    await fetch("/api/notifications", { method: "PATCH" }).catch(() => {});
+  }
+
+  async function handleToggleAutoConvertQuotes(next: boolean) {
+    setSavingProfile(true);
+    try {
+      const updatedProfile: BusinessProfile = {
+        name: profile?.name ?? "",
+        email: profile?.email ?? "",
+        phone: profile?.phone ?? "",
+        address: profile?.address ?? "",
+        vatNumber: profile?.vatNumber ?? "",
+        logoDataUrl: profile?.logoDataUrl ?? null,
+        bankName: profile?.bankName ?? "",
+        accountHolder: profile?.accountHolder ?? "",
+        accountNumber: profile?.accountNumber ?? "",
+        branchCode: profile?.branchCode ?? "",
+        payShapId: profile?.payShapId ?? "",
+        showEftDetails: profile?.showEftDetails ?? true,
+        customDomain: profile?.customDomain ?? "",
+        autoConvertApprovedQuotes: next,
+      };
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: updatedProfile }),
+      });
+      if (res.ok) {
+        setProfile(updatedProfile);
+        showToast(
+          next
+            ? "Approved quotes will auto-create & send an invoice."
+            : "Approved quotes will notify you for manual review."
+        );
+      }
     } finally {
       setSavingProfile(false);
     }
@@ -974,13 +1030,81 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <Link
-            href="/app"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0284c7] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0369a1]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Invoice</span>
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !notifOpen;
+                  setNotifOpen(next);
+                  if (next && notifications.some((n) => !n.read)) {
+                    handleMarkNotificationsRead();
+                  }
+                }}
+                aria-label="Notifications"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              >
+                <Bell className="h-4 w-4" />
+                {notifications.filter((n) => !n.read).length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                    {notifications.filter((n) => !n.read).length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 top-11 z-50 w-80 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Notifications
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-700"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-500">
+                      No notifications yet. Quote approvals and client intake
+                      submissions appear here.
+                    </p>
+                  ) : (
+                    <div className="max-h-72 space-y-1.5 overflow-y-auto">
+                      {notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`rounded-xl border p-2.5 text-xs ${
+                            n.read
+                              ? "border-slate-100 bg-slate-50/50"
+                              : "border-sky-200 bg-sky-50/50"
+                          }`}
+                        >
+                          <p className="font-bold text-slate-900">{n.title}</p>
+                          {n.body && (
+                            <p className="mt-0.5 text-[11px] text-slate-600">
+                              {n.body}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <Link
+              href="/app"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0284c7] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0369a1]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Invoice</span>
+            </Link>
+          </div>
         </header>
 
         {toast && (
@@ -1330,6 +1454,11 @@ export default function DashboardPage() {
                                   >
                                     {doc.status}
                                   </span>
+                                  {section === "quotes" && doc.approvedAt && (
+                                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#065f46] ring-1 ring-emerald-200">
+                                      Approved
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="mt-0.5 text-xs text-slate-700">
                                   {doc.clientName || "Unnamed Client"} &bull;{" "}
@@ -1344,6 +1473,20 @@ export default function DashboardPage() {
                                 <span className="font-mono text-sm font-extrabold text-slate-900">
                                   {formatCurrency(doc.total, doc.currency)}
                                 </span>
+                                {section === "quotes" &&
+                                  doc.convertedInvoiceId && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openInvoiceDetail(
+                                          doc.convertedInvoiceId!
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#065f46]"
+                                    >
+                                      <span>View Invoice</span>
+                                    </button>
+                                  )}
                                 {section === "invoices" &&
                                   doc.status !== "PAID" && (
                                     <button
@@ -2147,6 +2290,50 @@ export default function DashboardPage() {
                             <Zap className="h-3.5 w-3.5" />
                             <span>Daily Check: 09:00 SAST</span>
                           </span>
+                        </div>
+
+                        {/* Quote Approval Preference Setting */}
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">
+                              When a client approves a Quotation (Pro)
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {profile?.autoConvertApprovedQuotes !== false
+                                ? "Automatically create & email the Invoice immediately after client approval."
+                                : "Notify you first so you can review and convert to an Invoice manually."}
+                            </p>
+                          </div>
+                          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
+                            <button
+                              type="button"
+                              disabled={savingProfile}
+                              onClick={() =>
+                                handleToggleAutoConvertQuotes(true)
+                              }
+                              className={`rounded-lg px-3 py-1.5 transition ${
+                                profile?.autoConvertApprovedQuotes !== false
+                                  ? "bg-[#0284c7] text-white shadow-xs"
+                                  : "text-slate-600 hover:text-slate-900"
+                              }`}
+                            >
+                              Auto-Send Invoice
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingProfile}
+                              onClick={() =>
+                                handleToggleAutoConvertQuotes(false)
+                              }
+                              className={`rounded-lg px-3 py-1.5 transition ${
+                                profile?.autoConvertApprovedQuotes === false
+                                  ? "bg-slate-900 text-white shadow-xs"
+                                  : "text-slate-600 hover:text-slate-900"
+                              }`}
+                            >
+                              Notify Me First
+                            </button>
+                          </div>
                         </div>
 
                         {/* Top 3 Control KPIs */}

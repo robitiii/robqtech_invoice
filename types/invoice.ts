@@ -35,6 +35,7 @@ export interface BusinessProfile {
   payShapId: string;
   showEftDetails: boolean;
   customDomain?: string;
+  autoConvertApprovedQuotes?: boolean;
 }
 
 export interface ClientDetails {
@@ -69,6 +70,9 @@ export interface Invoice {
   payNowUrl: string;
   removeBranding: boolean;
   updatedAt: string;
+  approvedAt?: string | null;
+  approvedBy?: string | null;
+  convertedInvoiceId?: string | null;
 }
 
 export type UserPlan = "FREE" | "STANDARD" | "PRO";

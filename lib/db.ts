@@ -99,6 +99,9 @@ export async function ensureSchema(): Promise<void> {
   await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS last_reminded_at TIMESTAMPTZ`;
   await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS reminder_count INT NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS auto_remind BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS approved_by TEXT`;
+  await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS converted_invoice_id TEXT`;
 
   await sql`ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS user_email TEXT`;
   await sql`ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS trial_reminded_at TIMESTAMPTZ`;

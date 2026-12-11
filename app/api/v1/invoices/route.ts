@@ -20,7 +20,8 @@ export async function GET(req: NextRequest) {
     ? await sql`
         SELECT id, document_number, document_type, status, client_name, client_email,
                currency, total_cents, due_date, reminder_count, last_reminded_at,
-               auto_remind, sent_at, paid_at, updated_at
+               auto_remind, sent_at, paid_at, updated_at,
+               approved_at, approved_by, converted_invoice_id
         FROM invoices
         WHERE user_id = ${userId} AND status = ${mappedStatus}
         ORDER BY updated_at DESC
@@ -29,7 +30,8 @@ export async function GET(req: NextRequest) {
     : await sql`
         SELECT id, document_number, document_type, status, client_name, client_email,
                currency, total_cents, due_date, reminder_count, last_reminded_at,
-               auto_remind, sent_at, paid_at, updated_at
+               auto_remind, sent_at, paid_at, updated_at,
+               approved_at, approved_by, converted_invoice_id
         FROM invoices
         WHERE user_id = ${userId}
         ORDER BY updated_at DESC
@@ -53,6 +55,11 @@ export async function GET(req: NextRequest) {
     sentAt: r.sent_at ? String(r.sent_at) : null,
     paidAt: r.paid_at ? String(r.paid_at) : null,
     updatedAt: String(r.updated_at),
+    approvedAt: r.approved_at ? String(r.approved_at) : null,
+    approvedBy: r.approved_by ? String(r.approved_by) : null,
+    convertedInvoiceId: r.converted_invoice_id
+      ? String(r.converted_invoice_id)
+      : null,
   }));
 
   return NextResponse.json({ invoices }, { status: 200 });
