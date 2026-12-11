@@ -19,7 +19,7 @@ export function RobQTechLogo({
       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-slate-200">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/robqtech-logo.png"
+          src="/robqtech-logo.jpg"
           alt="RobQTech Solutions"
           className="h-full w-full object-contain"
         />

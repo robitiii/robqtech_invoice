@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 
 export const size = {
@@ -8,6 +10,11 @@ export const size = {
 export const contentType = "image/png";
 
 export default function OpenGraphImage() {
+  const logoBuffer = fs.readFileSync(
+    path.join(process.cwd(), "public", "robqtech-logo.jpg")
+  );
+  const logoDataUri = `data:image/jpeg;base64,${logoBuffer.toString("base64")}`;
+
   return new ImageResponse(
     (
       <div
@@ -23,28 +30,34 @@ export default function OpenGraphImage() {
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
           <div
             style={{
-              width: "44px",
-              height: "44px",
-              borderRadius: "12px",
-              backgroundColor: "#0284c7",
+              width: "68px",
+              height: "68px",
+              borderRadius: "16px",
+              backgroundColor: "#ffffff",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              fontSize: "22px",
-              fontWeight: 800,
-              color: "#ffffff",
+              padding: "6px",
+              overflow: "hidden",
             }}
           >
-            R
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={logoDataUri}
+              alt="RobQTech Billing"
+              width={56}
+              height={56}
+              style={{ objectFit: "contain" }}
+            />
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <span style={{ fontSize: "26px", fontWeight: 800, color: "#ffffff" }}>
+            <span style={{ fontSize: "28px", fontWeight: 800, color: "#ffffff" }}>
               RobQTech Billing
             </span>
-            <span style={{ fontSize: "15px", color: "#94a3b8" }}>
+            <span style={{ fontSize: "16px", color: "#94a3b8" }}>
               by RobQTech Solutions &bull; invoice.robqtech.co.za
             </span>
           </div>
@@ -64,7 +77,7 @@ export default function OpenGraphImage() {
           </span>
           <div
             style={{
-              fontSize: "54px",
+              fontSize: "52px",
               fontWeight: 800,
               lineHeight: 1.1,
               color: "#ffffff",

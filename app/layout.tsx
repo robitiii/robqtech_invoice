@@ -50,8 +50,9 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: "/robqtech-logo.png",
-    apple: "/robqtech-logo.png",
+    icon: "/robqtech-logo.jpg",
+    shortcut: "/robqtech-logo.jpg",
+    apple: "/robqtech-logo.jpg",
   },
   openGraph: {
     title:
