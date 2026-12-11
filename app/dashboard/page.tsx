@@ -29,6 +29,7 @@ import {
   FolderOpen,
   HelpCircle,
   Home,
+  ImagePlus,
   KeyRound,
   LifeBuoy,
   Link2,
@@ -324,6 +325,56 @@ export default function DashboardPage() {
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  async function handleSaveDashboardLogo(logoDataUrl: string | null) {
+    setSavingProfile(true);
+    try {
+      const updatedProfile: BusinessProfile = {
+        name: profile?.name ?? "",
+        email: profile?.email ?? "",
+        phone: profile?.phone ?? "",
+        address: profile?.address ?? "",
+        vatNumber: profile?.vatNumber ?? "",
+        logoDataUrl: logoDataUrl ?? "",
+        bankName: profile?.bankName ?? "",
+        accountHolder: profile?.accountHolder ?? "",
+        accountNumber: profile?.accountNumber ?? "",
+        branchCode: profile?.branchCode ?? "",
+        payShapId: profile?.payShapId ?? "",
+        showEftDetails: profile?.showEftDetails ?? true,
+        customDomain: profile?.customDomain ?? "",
+      };
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: updatedProfile }),
+      });
+      if (!res.ok) {
+        showToast("Unable to save logo right now.");
+        return;
+      }
+      setProfile(updatedProfile);
+      showToast(logoDataUrl ? "Business logo saved!" : "Business logo removed.");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  function handleDashboardLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showToast("Please choose a logo image under 2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        handleSaveDashboardLogo(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   }
 
   function cancelEditPayments() {
@@ -2882,6 +2933,62 @@ export default function DashboardPage() {
                                   : "Manage Plan / 7-Day Trial"}
                               </span>
                             </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex items-center gap-3.5">
+                            {profile?.logoDataUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={profile.logoDataUrl}
+                                alt="Business logo"
+                                className="h-14 w-14 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                              />
+                            ) : (
+                              <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">
+                                <ImagePlus className="h-5 w-5" />
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-bold text-slate-900">
+                                Business Logo
+                              </p>
+                              <p className="mt-0.5 text-slate-500">
+                                Appears on all your A4 Quotations, Tax Invoices
+                                &amp; PDFs.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0284c7] px-3.5 py-2 font-bold text-white transition hover:bg-[#0369a1]">
+                              <ImagePlus className="h-3.5 w-3.5" />
+                              <span>
+                                {profile?.logoDataUrl
+                                  ? "Change Logo"
+                                  : "Upload Logo"}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={savingProfile}
+                                onChange={handleDashboardLogoUpload}
+                                className="hidden"
+                              />
+                            </label>
+                            {profile?.logoDataUrl && (
+                              <button
+                                type="button"
+                                disabled={savingProfile}
+                                onClick={() => handleSaveDashboardLogo(null)}
+                                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                              >
+                                Remove
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>

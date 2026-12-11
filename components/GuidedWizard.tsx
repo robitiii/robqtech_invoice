@@ -10,6 +10,7 @@ import {
   Check,
   CloudUpload,
   Download,
+  ImagePlus,
   Landmark,
   Link2,
   MessageCircle,
@@ -90,6 +91,25 @@ export function GuidedWizard({
   const heading = getDocumentHeading(invoice.documentType, invoice.vatRegistered);
   const isSignedIn = Boolean(entitlements?.authenticated);
   const canUseClientDirectory = Boolean(entitlements?.canUseClientDirectory);
+
+  function handleWizardLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      alert("Please choose a logo image under 2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onChange({
+          ...invoice,
+          sender: { ...invoice.sender, logoDataUrl: reader.result },
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   function handleCopyIntakeLink() {
     if (!isSignedIn || !entitlements?.userId) {
@@ -245,6 +265,55 @@ export function GuidedWizard({
                   }
                   className={inputClass}
                 />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 pt-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <ImagePlus className="h-3.5 w-3.5 text-[#0284c7]" />
+                  <span>Business Logo (Optional)</span>
+                </div>
+                {invoice.sender.logoDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...invoice,
+                        sender: { ...invoice.sender, logoDataUrl: null },
+                      })
+                    }
+                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                {invoice.sender.logoDataUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={invoice.sender.logoDataUrl}
+                    alt="Business logo"
+                    className="h-12 w-12 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                    <ImagePlus className="h-4 w-4" />
+                  </div>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                  <ImagePlus className="h-3.5 w-3.5 text-[#0284c7]" />
+                  <span>
+                    {invoice.sender.logoDataUrl ? "Change Logo" : "Upload Logo"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleWizardLogoChange}
+                    className="hidden"
+                  />
+                </label>
               </div>
             </div>
 
