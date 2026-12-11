@@ -3411,10 +3411,14 @@ export default function DashboardPage() {
                             >
                               <Sparkles className="h-3.5 w-3.5" />
                               <span>
-                                {entitlements?.hasUsedTrial &&
-                                entitlements?.plan === "FREE"
-                                  ? "Upgrade Plan"
-                                  : "Manage Plan / 7-Day Trial"}
+                                {entitlements?.subscriptionStatus === "active" &&
+                                entitlements?.plan !== "FREE"
+                                  ? "Manage Plan"
+                                  : entitlements?.isTrialing
+                                    ? "Manage Trial / Upgrade"
+                                    : entitlements?.hasUsedTrial
+                                      ? "Upgrade Plan"
+                                      : "Start 7-Day Free Trial"}
                               </span>
                             </button>
                           </div>
