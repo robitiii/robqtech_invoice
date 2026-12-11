@@ -199,3 +199,60 @@ body {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
+
+/* Landing page smooth 60fps showcase animations */
+@keyframes doc-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pill-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-doc-slide {
+  animation: doc-slide-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-pill-progress {
+  transform-origin: left center;
+  animation: pill-progress 4.5s linear both;
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-doc-slide,
+  .animate-pill-progress,
+  .animate-marquee {
+    animation: none !important;
+  }
+}

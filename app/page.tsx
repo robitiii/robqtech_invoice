@@ -8,20 +8,20 @@ import {
 } from "@clerk/nextjs";
 import {
   ArrowRight,
-  BellRing,
+  Bank,
+  BellRinging,
   Briefcase,
-  Check,
-  FileCheck2,
-  Hammer,
-  KeyRound,
-  Landmark,
-  Link2,
-  MessageCircle,
-  RefreshCw,
+  CheckCircle,
+  CrownSimple,
+  FileText,
+  HardHat,
+  Lightning,
+  LinkSimple,
+  ArrowsLeftRight,
+  Receipt,
   ShieldCheck,
-  Sparkles,
-  Zap,
-} from "lucide-react";
+  WhatsappLogo,
+} from "@phosphor-icons/react/dist/ssr";
 import { RobQTechLogo } from "@/components/RobQTechLogo";
 import { HeroMiniInvoice } from "@/components/HeroMiniInvoice";
 import {
@@ -81,32 +81,32 @@ const JOURNEY_STEPS = [
 
 const FEATURES = [
   {
-    icon: RefreshCw,
+    icon: ArrowsLeftRight,
     title: "1-Click Quote to Invoice",
     desc: "Stop re-typing accepted quotes. Convert any quotation into a numbered Tax Invoice with one click inside your Dashboard.",
   },
   {
-    icon: Link2,
+    icon: LinkSimple,
     title: "Live Client Intake URL",
     desc: "Send your personal /intake link on WhatsApp. Clients fill in their own billing & VAT details once—and you get notified immediately.",
   },
   {
-    icon: MessageCircle,
+    icon: WhatsappLogo,
     title: "Mobile-First WhatsApp PDFs",
     desc: "Create, preview, and share crisp A4 PDFs directly from your phone via WhatsApp or email—built for business owners on the move.",
   },
   {
-    icon: FileCheck2,
+    icon: Receipt,
     title: "15% SARS VAT Compliance",
     desc: "Toggle VAT registration on or off. Automatically switches to Tax Invoice, calculates 15% VAT, and flags the R5,000 Full Tax Invoice rule.",
   },
   {
-    icon: BellRing,
+    icon: BellRinging,
     title: "Automated Overdue Follow-Ups",
     desc: "Daily checks mark past-due invoices Overdue and send polite follow-up emails automatically so you get paid without awkward chasing.",
   },
   {
-    icon: Landmark,
+    icon: Bank,
     title: "SA EFT, PayShap & API",
     desc: "Display your bank, branch code, PayShap ID, and reference on every PDF—plus REST API keys on Pro for external portals.",
   },
@@ -114,12 +114,12 @@ const FEATURES = [
 
 const INDUSTRIES = [
   {
-    icon: Zap,
+    icon: Lightning,
     title: "Electricians & Solar Installers",
     desc: "Quote inverters, panels, DB boards, CoC certificates, and labour clearly. Collect deposits faster and convert approved quotes to final invoices.",
   },
   {
-    icon: Hammer,
+    icon: HardHat,
     title: "Plumbers, Builders & Contractors",
     desc: "Send professional estimates from site on your phone. Let clients fill their own address via Intake Link while you focus on the job.",
   },
@@ -446,20 +446,20 @@ export default function LandingPage() {
               </p>
               <ul className="space-y-2.5 text-xs font-medium text-slate-700 pt-1">
                 <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-[#065f46]" />
+                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                   <span>
                     SA EFT &amp; PayShap details auto-filled on every document
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-[#065f46]" />
+                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                   <span>
                     Automated daily overdue detection &amp; polite follow-up
                     emails
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-[#065f46]" />
+                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                   <span>
                     Shareable hosted invoice links (/i/[id]) with Pay Now
                   </span>
@@ -506,8 +506,8 @@ export default function LandingPage() {
                     key={ind.title}
                     className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                      <Icon className="h-4 w-4" />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                      <Icon size={20} weight="duotone" />
                     </div>
                     <h3 className="mt-3 text-sm font-bold text-slate-900">
                       {ind.title}
@@ -538,8 +538,8 @@ export default function LandingPage() {
                     key={f.title}
                     className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-[#0284c7]">
-                      <Icon className="h-4 w-4" />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-[#0284c7]">
+                      <Icon size={20} weight="duotone" />
                     </div>
                     <h3 className="mt-3 text-sm font-bold text-slate-900">
                       {f.title}
@@ -574,8 +574,13 @@ export default function LandingPage() {
             {/* Free */}
             <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Free</h3>
-                <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                    <FileText size={19} weight="duotone" />
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">Free</h3>
+                </div>
+                <p className="mt-3 font-mono text-3xl font-extrabold text-slate-900">
                   R0
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
@@ -583,19 +588,19 @@ export default function LandingPage() {
                 </p>
                 <ul className="mt-5 space-y-2.5 text-xs text-slate-600">
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-slate-400" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
                     <span>Unlimited A4 PDF &amp; WhatsApp exports</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-slate-400" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
                     <span>Quotations, Invoices &amp; 15% SARS VAT</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-slate-400" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
                     <span>Business Profile &amp; EFT/PayShap sync</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-slate-400" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
                     <span>Up to 5 cloud-saved documents</span>
                   </li>
                 </ul>
@@ -611,8 +616,13 @@ export default function LandingPage() {
             {/* Standard */}
             <div className="flex flex-col justify-between rounded-2xl border-2 border-[#0284c7] bg-sky-50/25 p-6">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Standard</h3>
-                <p className="mt-2 font-mono text-3xl font-extrabold text-[#0369a1]">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-[#0284c7]">
+                    <ShieldCheck size={19} weight="duotone" />
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">Standard</h3>
+                </div>
+                <p className="mt-3 font-mono text-3xl font-extrabold text-[#0369a1]">
                   R29.99
                   <span className="text-xs font-medium text-slate-500">/mo</span>
                 </p>
@@ -621,19 +631,19 @@ export default function LandingPage() {
                 </p>
                 <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-800">
                   <li className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
                     <span>Unlimited cloud-saved quotes &amp; invoices</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
                     <span>Client Directory &amp; Intake Links</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
                     <span>1-Click Quote to Invoice conversion</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#0284c7]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
                     <span>Remove RobQTech branding footer</span>
                   </li>
                 </ul>
@@ -666,8 +676,13 @@ export default function LandingPage() {
                 7-Day Free Trial
               </span>
               <div>
-                <h3 className="text-base font-bold text-slate-900">Pro</h3>
-                <p className="mt-2 font-mono text-3xl font-extrabold text-[#065f46]">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-[#065f46]">
+                    <CrownSimple size={19} weight="duotone" />
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">Pro</h3>
+                </div>
+                <p className="mt-3 font-mono text-3xl font-extrabold text-[#065f46]">
                   R89.99
                   <span className="text-xs font-medium text-slate-500">/mo</span>
                 </p>
@@ -676,23 +691,23 @@ export default function LandingPage() {
                 </p>
                 <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-800">
                   <li className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                     <span>Everything in Standard</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                     <span>Automated email delivery &amp; /i/[id] links</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                     <span>Daily automated overdue follow-up emails</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                     <span>Embedded Pay Now links &amp; Custom Domain</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                     <span>External Platform REST API Keys</span>
                   </li>
                 </ul>
