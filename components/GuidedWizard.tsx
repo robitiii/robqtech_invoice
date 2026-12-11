@@ -755,18 +755,29 @@ export function GuidedWizard({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    let nextNumber = invoice.documentNumber;
+                    if (t.id === "QUOTE" && nextNumber.startsWith("INV-")) {
+                      nextNumber = nextNumber.replace(/^INV-/, "QTE-");
+                    } else if (
+                      t.id !== "QUOTE" &&
+                      (nextNumber.startsWith("QTE-") ||
+                        nextNumber.startsWith("QT-"))
+                    ) {
+                      nextNumber = nextNumber.replace(/^(QTE|QT)-/, "INV-");
+                    }
                     onChange({
                       ...invoice,
                       documentType: t.id,
+                      documentNumber: nextNumber,
                       vatRegistered:
                         t.id === "TAX_INVOICE"
                           ? true
                           : t.id === "INVOICE"
                             ? false
                             : invoice.vatRegistered,
-                    })
-                  }
+                    });
+                  }}
                   className={`rounded-xl border py-2 text-xs font-semibold transition ${
                     invoice.documentType === t.id
                       ? "border-[#0284c7] bg-sky-50 text-[#0369a1]"

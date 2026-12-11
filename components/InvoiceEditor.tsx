@@ -133,8 +133,11 @@ export function InvoiceEditor({
     let nextNumber = invoice.documentNumber;
     if (nextType === "QUOTE" && nextNumber.startsWith("INV-")) {
       nextNumber = nextNumber.replace(/^INV-/, "QTE-");
-    } else if (nextType !== "QUOTE" && nextNumber.startsWith("QTE-")) {
-      nextNumber = nextNumber.replace(/^QTE-/, "INV-");
+    } else if (
+      nextType !== "QUOTE" &&
+      (nextNumber.startsWith("QTE-") || nextNumber.startsWith("QT-"))
+    ) {
+      nextNumber = nextNumber.replace(/^(QTE|QT)-/, "INV-");
     }
     onChange({
       ...invoice,
