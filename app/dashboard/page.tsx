@@ -32,11 +32,13 @@ import {
   Loader2,
   LogOut,
   Menu,
+  MessageCircle,
   Moon,
   Pencil,
   Plus,
   Receipt,
   Search,
+  Send,
   Sparkles,
   Sun,
   Trash2,
@@ -405,6 +407,67 @@ export default function DashboardPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  async function handleSendSelectedEmail(inv: Invoice) {
+    setBusyId(inv.id);
+    try {
+      const res = await fetch("/api/invoices/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice: inv }),
+      });
+      const data = (await res.json()) as {
+        emailSent?: boolean;
+        emailError?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        if (res.status === 403) {
+          setProModalFeature("SEND_TO_CLIENT");
+          return;
+        }
+        showToast(data.error ?? "Unable to send document.");
+        return;
+      }
+      if (data.emailError) {
+        showToast(data.emailError);
+        return;
+      }
+      showToast(
+        data.emailSent
+          ? `Sent #${inv.documentNumber} to ${inv.client.email}!`
+          : "Hosted link saved!"
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleShareSelectedWhatsApp(inv: Invoice) {
+    const shareUrl = `${window.location.origin}/i/${inv.id}`;
+    const docLabel = inv.documentType === "QUOTE" ? "Quotation" : "Invoice";
+    const text = `Hi ${inv.client.name || "there"}, here is your ${docLabel} #${inv.documentNumber}: ${shareUrl}`;
+    try {
+      if (navigator.share) {
+        const pdfFile = await generateA4PdfFile(buildPdfFilename(inv));
+        if (navigator.canShare?.({ files: [pdfFile] })) {
+          await navigator.share({
+            title: `${docLabel} #${inv.documentNumber}`,
+            text,
+            files: [pdfFile],
+          });
+          return;
+        }
+      }
+    } catch {
+      // Fallback to wa.me link below
+    }
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
   }
 
   async function handleConvertQuoteToInvoice(quote: Invoice) {
@@ -778,7 +841,7 @@ export default function DashboardPage() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col min-w-0">
+      <div className="flex flex-1 flex-col min-w-0 overflow-x-hidden">
         {/* Top Navbar (Search + Mobile Menu + Quick Action) */}
         <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-8">
           <div className="flex flex-1 items-center gap-3 min-w-0">
@@ -895,7 +958,7 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <main className="flex-1 p-5 sm:p-8 max-w-6xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto overflow-x-hidden">
           <Suspense fallback={null}>
             <Show when="signed-out">
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
@@ -981,6 +1044,25 @@ export default function DashboardPage() {
                         )}
                       <button
                         type="button"
+                        disabled={busyId === selectedInvoice.id}
+                        onClick={() => handleSendSelectedEmail(selectedInvoice)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0369a1] disabled:opacity-60"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Send Email</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleShareSelectedWhatsApp(selectedInvoice)
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#065f46] hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>WhatsApp</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleDownloadSelectedPdf}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                       >
@@ -990,7 +1072,9 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  <InvoicePreview invoice={selectedInvoice} />
+                  <div className="invoice-preview-wrapper overflow-x-auto">
+                    <InvoicePreview invoice={selectedInvoice} />
+                  </div>
                 </div>
               ) : (
                 <>

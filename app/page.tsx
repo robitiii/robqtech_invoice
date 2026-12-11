@@ -59,8 +59,8 @@ const SOFTWARE_JSON_LD = {
 const JOURNEY_STEPS = [
   {
     step: "01",
-    title: "Capture client info in 15s",
-    desc: "Send a personal Intake Link on WhatsApp so clients enter their own company, address & VAT#, or paste a WhatsApp chat to auto-fill.",
+    title: "Client fills your live Intake Link",
+    desc: "Share your personal /intake link on WhatsApp. Clients enter their own company, address & VAT# in 15 seconds—no back-and-forth typing.",
   },
   {
     step: "02",
@@ -86,19 +86,19 @@ const FEATURES = [
     desc: "Stop re-typing accepted quotes. Convert any quotation into a numbered Tax Invoice with one click inside your Dashboard.",
   },
   {
+    icon: Link2,
+    title: "Live Client Intake URL",
+    desc: "Send your personal /intake link on WhatsApp. Clients fill in their own billing & VAT details once—and you get notified immediately.",
+  },
+  {
     icon: MessageCircle,
-    title: "WhatsApp PDF & Smart Paste",
-    desc: "Paste a messy WhatsApp message to extract client details and line items, then share the A4 PDF back to WhatsApp in one tap.",
+    title: "Mobile-First WhatsApp PDFs",
+    desc: "Create, preview, and share crisp A4 PDFs directly from your phone via WhatsApp or email—built for business owners on the move.",
   },
   {
     icon: FileCheck2,
     title: "15% SARS VAT Compliance",
     desc: "Toggle VAT registration on or off. Automatically switches to Tax Invoice, calculates 15% VAT, and flags the R5,000 Full Tax Invoice rule.",
-  },
-  {
-    icon: Link2,
-    title: "Client Intake Links",
-    desc: "Send your /intake link to new customers. They fill in their billing details once, and you get notified immediately.",
   },
   {
     icon: BellRing,
@@ -155,7 +155,7 @@ const FAQS = [
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#fafbfc] text-slate-900">
+    <div className="min-h-screen overflow-x-hidden bg-[#fafbfc] text-slate-900">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
@@ -231,6 +231,28 @@ export default function LandingPage() {
             </Suspense>
           </div>
         </div>
+
+        {/* Mobile Quick Navigation Strip */}
+        <nav className="flex items-center gap-4 overflow-x-auto border-t border-slate-100 px-4 py-2 text-xs font-semibold text-slate-600 md:hidden">
+          <a href="#quotations" className="shrink-0 hover:text-slate-950">
+            Quotations
+          </a>
+          <a href="#invoicing" className="shrink-0 hover:text-slate-950">
+            Invoicing
+          </a>
+          <a href="#features" className="shrink-0 hover:text-slate-950">
+            Features
+          </a>
+          <a href="#pricing" className="shrink-0 hover:text-slate-950">
+            Pricing
+          </a>
+          <a href="#faq" className="shrink-0 hover:text-slate-950">
+            FAQ
+          </a>
+          <Link href="/app" className="shrink-0 text-[#0369a1]">
+            Free Tool
+          </Link>
+        </nav>
       </header>
 
       {/* Split Editorial Hero (statements.now-inspired) */}
@@ -293,6 +315,53 @@ export default function LandingPage() {
 
           <div className="lg:col-span-6">
             <HeroMiniInvoice />
+          </div>
+        </div>
+      </section>
+
+      {/* Top Free Trial CTA Banner (right below Hero) */}
+      <section className="border-y border-slate-800 bg-slate-950 py-10 text-white">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-4 sm:flex-row sm:items-center sm:px-6">
+          <div className="max-w-xl">
+            <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+              Ready to send your next quote or invoice in 30 seconds?
+            </h2>
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-300">
+              Start free with no card required, or activate your 7-day Pro free
+              trial and cancel anytime.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+            <Suspense fallback={null}>
+              <Show when="signed-out">
+                <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
+                  <button
+                    type="button"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0284c7] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#0369a1] sm:w-auto"
+                  >
+                    <span>Start 7-Day Free Trial</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </SignUpButton>
+              </Show>
+              <Show when="signed-in">
+                <Link
+                  href="/app"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0284c7] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#0369a1] sm:w-auto"
+                >
+                  <span>Open Workspace</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Show>
+            </Suspense>
+            <a
+              href="https://robqtech.co.za/ticket"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full items-center justify-center rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-900 sm:w-auto"
+            >
+              Contact Support
+            </a>
           </div>
         </div>
       </section>
@@ -675,38 +744,6 @@ export default function LandingPage() {
                 </p>
               </div>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="border-t border-slate-200 bg-slate-950 py-14 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-4 sm:px-6">
-          <div className="max-w-xl">
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Ready to send your next quote or invoice in 30 seconds?
-            </h2>
-            <p className="mt-2 text-sm text-slate-300">
-              Start free with no card required, or activate your 7-day Pro free
-              trial and cancel anytime.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/app"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0369a1]"
-            >
-              <span>Open Workspace</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <a
-              href="https://robqtech.co.za/ticket"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-xl border border-slate-700 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-900"
-            >
-              Contact Support
-            </a>
           </div>
         </div>
       </section>
