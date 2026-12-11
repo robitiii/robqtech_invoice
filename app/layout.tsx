@@ -15,12 +15,43 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://invoice.robqtech.co.za"),
-  title:
-    "RobQTech Billing — Quotations, Tax Invoices & Collections for South Africa",
+  applicationName: "RobQTech Billing",
+  title: {
+    default:
+      "RobQTech Billing — Quotations, Tax Invoices & Collections for South Africa",
+    template: "%s | RobQTech Billing",
+  },
   description:
     "Create professional quotations, convert accepted quotes to SARS-compliant 15% VAT Tax Invoices in one click, share on WhatsApp, and get paid via SA EFT & PayShap.",
+  keywords: [
+    "South African invoice generator",
+    "quotation software South Africa",
+    "SARS tax invoice template",
+    "15% VAT invoice South Africa",
+    "contractor quote to invoice",
+    "PayShap EFT invoice",
+    "RobQTech Billing",
+    "RobQTech Solutions",
+  ],
+  authors: [{ name: "RobQTech Solutions", url: "https://robqtech.co.za" }],
+  creator: "RobQTech Solutions",
+  publisher: "RobQTech Solutions",
   alternates: {
     canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  icons: {
+    icon: "/robqtech-logo.png",
+    apple: "/robqtech-logo.png",
   },
   openGraph: {
     title:
@@ -31,12 +62,21 @@ export const metadata: Metadata = {
     siteName: "RobQTech Solutions",
     locale: "en_ZA",
     type: "website",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "RobQTech Billing — Quotations, Tax Invoices & Collections",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "RobQTech Billing — South African Quotations & Tax Invoices",
     description:
       "Quote fast, convert to SARS-compliant Tax Invoices in one click, and track payments effortlessly.",
+    images: ["/opengraph-image"],
   },
 };
 
@@ -47,7 +87,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="en-ZA"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
