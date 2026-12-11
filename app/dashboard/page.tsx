@@ -189,6 +189,10 @@ export default function DashboardPage() {
   const [calMonthOffset, setCalMonthOffset] = useState<number>(0);
   const [selectedCalDate, setSelectedCalDate] = useState<string | null>(null);
   const [calFilter, setCalFilter] = useState<"active" | "all">("active");
+  const [eftPlan, setEftPlan] = useState<"STANDARD" | "PRO">("PRO");
+  const [eftRef, setEftRef] = useState("");
+  const [eftSubmitting, setEftSubmitting] = useState(false);
+  const [eftSentMsg, setEftSentMsg] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [editingPayments, setEditingPayments] = useState(false);
   const [bankForm, setBankForm] = useState({
@@ -338,6 +342,36 @@ export default function DashboardPage() {
       showToast("Payments & EFT settings saved.");
     } finally {
       setSavingProfile(false);
+    }
+  }
+
+  async function handleSubmitEftUpgrade(e: React.FormEvent) {
+    e.preventDefault();
+    setEftSubmitting(true);
+    try {
+      const res = await fetch("/api/subscription/eft-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: eftPlan, reference: eftRef }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        reference?: string;
+        plan?: string;
+      };
+      if (!res.ok || !data.ok) {
+        showToast(
+          "Unable to submit upgrade request. Please reach out at https://robqtech.co.za/ticket"
+        );
+        return;
+      }
+      setEftSentMsg(
+        `Request submitted for ${data.plan} (Ref: ${data.reference}). Once we confirm your PayShap / EFT deposit, your plan activates automatically.`
+      );
+      setEftRef("");
+      showToast("PayShap upgrade request sent!");
+    } finally {
+      setEftSubmitting(false);
     }
   }
 
@@ -3146,6 +3180,97 @@ export default function DashboardPage() {
                             </button>
                           </div>
                         </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="font-bold text-slate-900">
+                              Upgrade via PayShap / Instant EFT
+                            </p>
+                            <p className="text-slate-500">
+                              Pay using PayShap or EFT with your account email
+                              as reference, then click submit so RobQTech
+                              activates your plan.
+                            </p>
+                          </div>
+                          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => setEftPlan("STANDARD")}
+                              className={`rounded-lg px-3 py-1 transition ${
+                                eftPlan === "STANDARD"
+                                  ? "bg-[#0284c7] text-white shadow-xs"
+                                  : "text-slate-600"
+                              }`}
+                            >
+                              Standard (R29.99)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEftPlan("PRO")}
+                              className={`rounded-lg px-3 py-1 transition ${
+                                eftPlan === "PRO"
+                                  ? "bg-[#1a73e8] text-white shadow-xs"
+                                  : "text-slate-600"
+                              }`}
+                            >
+                              Pro (R89.99)
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 font-mono text-[11px] text-slate-700 space-y-1">
+                          <p>
+                            <strong>PayShap / EFT Reference:</strong>{" "}
+                            {user?.primaryEmailAddress?.emailAddress ||
+                              `ROQ-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`}
+                          </p>
+                          <p className="font-sans text-slate-500">
+                            Need our PayShap ID or banking details?{" "}
+                            <a
+                              href="https://robqtech.co.za/ticket"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-[#0284c7] hover:underline"
+                            >
+                              Request details via Support &rarr;
+                            </a>
+                          </p>
+                        </div>
+
+                        {eftSentMsg && (
+                          <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] font-semibold text-[#065f46]">
+                            {eftSentMsg}
+                          </p>
+                        )}
+
+                        <form
+                          onSubmit={handleSubmitEftUpgrade}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <input
+                            type="text"
+                            placeholder="Optional bank/PayShap reference"
+                            value={eftRef}
+                            onChange={(e) => setEftRef(e.target.value)}
+                            className="flex-1 min-w-[180px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={eftSubmitting}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-4 py-2 font-bold text-white transition hover:bg-[#0284c7] disabled:opacity-60"
+                          >
+                            {eftSubmitting && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            )}
+                            <span>
+                              {eftSubmitting
+                                ? "Submitting..."
+                                : `I've Paid (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}) — Activate`}
+                            </span>
+                          </button>
+                        </form>
                       </div>
 
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
