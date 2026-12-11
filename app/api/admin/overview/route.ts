@@ -260,7 +260,7 @@ export async function POST(req: NextRequest) {
       ${crypto.randomUUID()},
       ${uid},
       'PayShap Payment Not Verified',
-      ${`We could not verify payment for reference ${referenceCode}. Please WhatsApp +27 74 654 3765 with your proof of payment.`},
+      ${`We could not verify payment for reference ${referenceCode}. Please WhatsApp or call +27 79 174 0427 with your proof of payment.`},
       'system'
     )
   `.catch(() => {});
@@ -283,7 +283,7 @@ export async function POST(req: NextRequest) {
               <div style="padding:24px;">
                 <h1 style="margin:0 0 12px;font-size:20px;color:#991b1b;">Payment Could Not Be Verified</h1>
                 <p style="margin:0 0 12px;font-size:14px;color:#334155;">
-                  We could not match your PayShap / Instant EFT submission for reference <strong>${referenceCode}</strong>. Please send your proof of payment on WhatsApp to <strong>+27 74 654 3765</strong> so we can activate your account immediately.
+                  We could not match your PayShap / Instant EFT submission for reference <strong>${referenceCode}</strong>. Please send your proof of payment on WhatsApp or call <strong>+27 79 174 0427</strong> so we can activate your account immediately.
                 </p>
               </div>
             </div>

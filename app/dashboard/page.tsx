@@ -345,7 +345,10 @@ export default function DashboardPage() {
               pendingRequest?: EftPendingRequest | null;
             } | null
           ) => {
-            if (d?.referenceCode) setEftReferenceCode(d.referenceCode);
+            if (d?.referenceCode) {
+              setEftReferenceCode(d.referenceCode);
+              setEftRef(d.referenceCode);
+            }
             if (d) setEftPendingRequest(d.pendingRequest ?? null);
           }
         )
@@ -396,7 +399,10 @@ export default function DashboardPage() {
             pendingRequest?: EftPendingRequest | null;
           } | null
         ) => {
-          if (d?.referenceCode) setEftReferenceCode(d.referenceCode);
+          if (d?.referenceCode) {
+            setEftReferenceCode(d.referenceCode);
+            setEftRef(d.referenceCode);
+          }
           if (d) setEftPendingRequest(d.pendingRequest ?? null);
         }
       )
@@ -495,7 +501,7 @@ export default function DashboardPage() {
       if (!res.ok || !data.ok || !data.request) {
         setEftErrorMsg(
           data.error ||
-            "Unable to submit upgrade request. Please WhatsApp +27 74 654 3765."
+            "Unable to submit upgrade request. Please WhatsApp or call +27 79 174 0427."
         );
         return;
       }
@@ -3422,9 +3428,9 @@ export default function DashboardPage() {
                               Upgrade via PayShap / Instant EFT
                             </p>
                             <p className="text-slate-500">
-                              Pay using PayShap or EFT with your account email
-                              as reference, then click submit so RobQTech
-                              activates your plan.
+                              Pay using PayShap (0746543765@fnb) or EFT with
+                              your reference code below, then click submit so
+                              RobQTech activates your plan.
                             </p>
                           </div>
                           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
@@ -3501,10 +3507,10 @@ export default function DashboardPage() {
                             </p>
                           </div>
                           <p className="font-sans text-[11px] text-slate-500">
-                            Need immediate activation after paying? WhatsApp
-                            your proof of payment to{" "}
+                            Need immediate activation or help after paying?
+                            WhatsApp or call{" "}
                             <a
-                              href={`https://wa.me/27746543765?text=${encodeURIComponent(
+                              href={`https://wa.me/27791740427?text=${encodeURIComponent(
                                 `Hi RobQTech, I just paid via PayShap for ${eftPlan} (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}). My reference is ${
                                   eftReferenceCode ||
                                   `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`
@@ -3515,7 +3521,7 @@ export default function DashboardPage() {
                               className="inline-flex items-center gap-1 font-bold text-[#065f46] hover:underline"
                             >
                               <MessageCircle className="h-3 w-3" />
-                              +27 74 654 3765
+                              +27 79 174 0427
                             </a>
                           </p>
                         </div>
@@ -3551,17 +3557,17 @@ export default function DashboardPage() {
                               <strong>{eftPendingRequest.bankProofRef}</strong>
                             </p>
                             <p className="text-[11px] text-amber-900">
-                              For immediate activation if email takes time, send
-                              your POP on WhatsApp:{" "}
+                              For immediate activation if email takes time,
+                              WhatsApp your POP or call:{" "}
                               <a
-                                href={`https://wa.me/27746543765?text=${encodeURIComponent(
+                                href={`https://wa.me/27791740427?text=${encodeURIComponent(
                                   `Hi RobQTech, please verify my PayShap payment for ${eftPendingRequest.plan}. System Ref: ${eftPendingRequest.referenceCode}, Bank Ref: ${eftPendingRequest.bankProofRef}.`
                                 )}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="font-bold text-[#065f46] underline"
                               >
-                                Message +27 74 654 3765 &rarr;
+                                +27 79 174 0427 &rarr;
                               </a>
                             </p>
                           </div>
@@ -3573,13 +3579,13 @@ export default function DashboardPage() {
                             <input
                               type="text"
                               required
-                              placeholder="Required: enter your bank / PayShap payment reference *"
+                              placeholder="Payment reference used (auto-filled, or enter bank ref) *"
                               value={eftRef}
                               onChange={(e) => {
                                 setEftRef(e.target.value);
                                 if (eftErrorMsg) setEftErrorMsg(null);
                               }}
-                              className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                              className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
                             />
                             <button
                               type="submit"
