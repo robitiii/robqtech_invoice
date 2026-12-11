@@ -44,6 +44,7 @@ import {
   Receipt,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
@@ -81,7 +82,51 @@ type NavSection =
   | "automation"
   | "payments"
   | "developer"
-  | "account";
+  | "account"
+  | "admin";
+
+interface EftPendingRequest {
+  id: string;
+  plan: string;
+  amountZar: number;
+  referenceCode: string;
+  bankProofRef: string;
+  status: string;
+  createdAt?: string;
+}
+
+interface AdminOverviewData {
+  stats: {
+    totalUsers: number;
+    activePaid: number;
+    activeTrials: number;
+    expiredOrCanceled: number;
+    pendingRequests: number;
+  };
+  users: {
+    userId: string;
+    userEmail: string;
+    businessName: string;
+    plan: string;
+    status: string;
+    effectiveBadge: string;
+    currentPeriodEnd: string | null;
+    invoiceCount: number;
+    updatedAt: string | null;
+  }[];
+  requests: {
+    id: string;
+    userId: string;
+    userEmail: string;
+    plan: string;
+    amountZar: number;
+    referenceCode: string;
+    bankProofRef: string;
+    status: string;
+    createdAt: string;
+    reviewedAt: string | null;
+  }[];
+}
 
 interface DashboardInvoice {
   id: string;
@@ -193,6 +238,15 @@ export default function DashboardPage() {
   const [eftRef, setEftRef] = useState("");
   const [eftSubmitting, setEftSubmitting] = useState(false);
   const [eftSentMsg, setEftSentMsg] = useState<string | null>(null);
+  const [eftErrorMsg, setEftErrorMsg] = useState<string | null>(null);
+  const [eftReferenceCode, setEftReferenceCode] = useState("");
+  const [eftPendingRequest, setEftPendingRequest] =
+    useState<EftPendingRequest | null>(null);
+  const [adminData, setAdminData] = useState<AdminOverviewData | null>(null);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminBusyId, setAdminBusyId] = useState<string | null>(null);
+  const [showExpiredModal, setShowExpiredModal] = useState(false);
+  const [expiredBannerDismissed, setExpiredBannerDismissed] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [editingPayments, setEditingPayments] = useState(false);
   const [bankForm, setBankForm] = useState({
@@ -210,6 +264,8 @@ export default function DashboardPage() {
     try {
       const saved = window.localStorage.getItem("robqtech_dashboard_theme");
       if (saved === "dark") setDarkMode(true);
+      const sec = new URLSearchParams(window.location.search).get("section");
+      if (sec === "account") setSection("account");
     } catch {
       // ignore storage access issues
     }
@@ -267,8 +323,33 @@ export default function DashboardPage() {
         setClients(c.clients ?? []);
       }
       if (entRes.ok) {
-        setEntitlements((await entRes.json()) as UserEntitlements);
+        const entData = (await entRes.json()) as UserEntitlements;
+        setEntitlements(entData);
+        if (entData.isAdmin) {
+          setAdminLoading(true);
+          fetch("/api/admin/overview")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: AdminOverviewData | null) => {
+              if (d) setAdminData(d);
+            })
+            .catch(() => {})
+            .finally(() => setAdminLoading(false));
+        }
       }
+      fetch(`/api/subscription/eft-request?plan=${eftPlan}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then(
+          (
+            d: {
+              referenceCode?: string;
+              pendingRequest?: EftPendingRequest | null;
+            } | null
+          ) => {
+            if (d?.referenceCode) setEftReferenceCode(d.referenceCode);
+            if (d) setEftPendingRequest(d.pendingRequest ?? null);
+          }
+        )
+        .catch(() => {});
       if (keyRes.ok) {
         const k = (await keyRes.json()) as { keys: ApiKeyRow[] };
         setKeys(k.keys ?? []);
@@ -303,6 +384,49 @@ export default function DashboardPage() {
       setLoading(false);
     }
   }, [isLoaded, isSignedIn, loadData]);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    fetch(`/api/subscription/eft-request?plan=${eftPlan}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: {
+            referenceCode?: string;
+            pendingRequest?: EftPendingRequest | null;
+          } | null
+        ) => {
+          if (d?.referenceCode) setEftReferenceCode(d.referenceCode);
+          if (d) setEftPendingRequest(d.pendingRequest ?? null);
+        }
+      )
+      .catch(() => {});
+  }, [isSignedIn, eftPlan]);
+
+  useEffect(() => {
+    if (entitlements?.subscriptionStatus === "expired") {
+      try {
+        const seen = window.sessionStorage.getItem(
+          "robqtech_trial_expired_modal_seen"
+        );
+        if (seen !== "1") {
+          setShowExpiredModal(true);
+          window.sessionStorage.setItem(
+            "robqtech_trial_expired_modal_seen",
+            "1"
+          );
+        }
+        const dismissed = window.localStorage.getItem(
+          "robqtech_trial_expired_banner_dismissed"
+        );
+        if (dismissed === "1") {
+          setExpiredBannerDismissed(true);
+        }
+      } catch {
+        setShowExpiredModal(true);
+      }
+    }
+  }, [entitlements?.subscriptionStatus]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -347,31 +471,68 @@ export default function DashboardPage() {
 
   async function handleSubmitEftUpgrade(e: React.FormEvent) {
     e.preventDefault();
+    setEftErrorMsg(null);
+    const trimmedProof = eftRef.trim();
+    if (!trimmedProof) {
+      setEftErrorMsg(
+        "Please enter your bank or PayShap payment reference before submitting."
+      );
+      return;
+    }
+
     setEftSubmitting(true);
     try {
       const res = await fetch("/api/subscription/eft-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: eftPlan, reference: eftRef }),
+        body: JSON.stringify({ plan: eftPlan, bankProofRef: trimmedProof }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
-        reference?: string;
-        plan?: string;
+        error?: string;
+        request?: EftPendingRequest;
       };
-      if (!res.ok || !data.ok) {
-        showToast(
-          "Unable to submit upgrade request. Please reach out at https://robqtech.co.za/ticket"
+      if (!res.ok || !data.ok || !data.request) {
+        setEftErrorMsg(
+          data.error ||
+            "Unable to submit upgrade request. Please WhatsApp +27 74 654 3765."
         );
         return;
       }
+      setEftPendingRequest(data.request);
       setEftSentMsg(
-        `Request submitted for ${data.plan} (Ref: ${data.reference}). Once we confirm your PayShap / EFT deposit, your plan activates automatically.`
+        `Request submitted for ${data.request.plan} (Ref: ${data.request.referenceCode}). We'll verify your PayShap deposit and activate your plan shortly.`
       );
       setEftRef("");
       showToast("PayShap upgrade request sent!");
     } finally {
       setEftSubmitting(false);
+    }
+  }
+
+  async function handleAdminRequestAction(
+    requestId: string,
+    action: "approve" | "reject"
+  ) {
+    setAdminBusyId(requestId);
+    try {
+      const res = await fetch("/api/admin/overview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId, action }),
+      });
+      if (!res.ok) {
+        showToast("Admin action failed.");
+        return;
+      }
+      showToast(
+        action === "approve"
+          ? "Plan approved & activated for 30 days!"
+          : "Request marked as rejected."
+      );
+      await loadData();
+    } finally {
+      setAdminBusyId(null);
     }
   }
 
@@ -822,6 +983,9 @@ export default function DashboardPage() {
         { id: "payments", label: "Payments", icon: CreditCard },
         { id: "developer", label: "Developer", icon: Code2 },
         { id: "account", label: "Account", icon: UserCheck },
+        ...(entitlements?.isAdmin
+          ? [{ id: "admin" as NavSection, label: "Admin", icon: ShieldCheck }]
+          : []),
       ],
     },
   ];
@@ -1191,6 +1355,52 @@ export default function DashboardPage() {
 
           {isSignedIn && (
             <>
+              {entitlements?.subscriptionStatus === "expired" &&
+                !expiredBannerDismissed && (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-xs">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                      <div>
+                        <p className="font-bold">
+                          Your 7-day Pro trial has ended — Free Tier active
+                        </p>
+                        <p className="text-amber-900/90">
+                          Your saved invoices, clients, and PDFs are safe. Automated
+                          emails, client intake links, Pay Now links, and API keys
+                          are paused until you upgrade.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => selectSection("account")}
+                        className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white transition hover:bg-[#047857]"
+                      >
+                        Upgrade via PayShap
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Dismiss trial ended banner"
+                        onClick={() => {
+                          setExpiredBannerDismissed(true);
+                          try {
+                            window.localStorage.setItem(
+                              "robqtech_trial_expired_banner_dismissed",
+                              "1"
+                            );
+                          } catch {
+                            // ignore storage issues
+                          }
+                        }}
+                        className="rounded-lg p-1 text-amber-800 hover:bg-amber-200/60"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
               {/* Inline A4 Document Detail View (Rebill-style!) */}
               {selectedInvoice ? (
                 <div className="space-y-4">
@@ -3135,7 +3345,30 @@ export default function DashboardPage() {
                                   Cancelled &bull; No future billing
                                 </span>
                               )}
+                              {entitlements?.subscriptionStatus ===
+                                "expired" && (
+                                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                                  Trial Expired
+                                </span>
+                              )}
+                              {entitlements?.subscriptionStatus === "active" &&
+                                entitlements?.plan !== "FREE" && (
+                                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#065f46]">
+                                    Active
+                                  </span>
+                                )}
                             </div>
+                            {entitlements?.subscriptionStatus === "active" &&
+                              entitlements.currentPeriodEnd && (
+                                <p className="text-slate-600">
+                                  Valid until{" "}
+                                  <strong>
+                                    {formatDisplayDate(
+                                      entitlements.currentPeriodEnd.slice(0, 10)
+                                    )}
+                                  </strong>
+                                </p>
+                              )}
                             {entitlements?.isTrialing &&
                               entitlements.trialEndsAt && (
                                 <p className="text-slate-600">
@@ -3220,21 +3453,69 @@ export default function DashboardPage() {
                           </div>
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 font-mono text-[11px] text-slate-700 space-y-1">
-                          <p>
-                            <strong>PayShap / EFT Reference:</strong>{" "}
-                            {user?.primaryEmailAddress?.emailAddress ||
-                              `ROQ-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`}
-                          </p>
-                          <p className="font-sans text-slate-500">
-                            Need our PayShap ID or banking details?{" "}
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700 space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+                            <p>
+                              <strong className="font-sans text-slate-500">
+                                PayShap Account:
+                              </strong>{" "}
+                              RobQTech Solutions
+                            </p>
+                            <p>
+                              <strong className="font-sans text-slate-500">
+                                PayShap ID:
+                              </strong>{" "}
+                              <span className="font-bold text-slate-900">
+                                0746543765@fnb
+                              </span>
+                            </p>
+                            <p>
+                              <strong className="font-sans text-slate-500">
+                                Amount:
+                              </strong>{" "}
+                              <span className="font-bold text-slate-900">
+                                {eftPlan === "STANDARD" ? "R29.99" : "R89.99"}
+                              </span>
+                            </p>
+                            <p className="flex items-center gap-1.5">
+                              <strong className="font-sans text-slate-500">
+                                Your Reference:
+                              </strong>{" "}
+                              <span className="font-bold text-[#1a73e8]">
+                                {eftReferenceCode ||
+                                  `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const ref =
+                                    eftReferenceCode ||
+                                    `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`;
+                                  navigator.clipboard.writeText(ref);
+                                  showToast(`Copied reference ${ref}`);
+                                }}
+                                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-sans font-semibold text-slate-600 hover:bg-slate-100"
+                              >
+                                Copy
+                              </button>
+                            </p>
+                          </div>
+                          <p className="font-sans text-[11px] text-slate-500">
+                            Need immediate activation after paying? WhatsApp
+                            your proof of payment to{" "}
                             <a
-                              href="https://robqtech.co.za/ticket"
+                              href={`https://wa.me/27746543765?text=${encodeURIComponent(
+                                `Hi RobQTech, I just paid via PayShap for ${eftPlan} (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}). My reference is ${
+                                  eftReferenceCode ||
+                                  `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`
+                                }.`
+                              )}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="font-semibold text-[#0284c7] hover:underline"
+                              className="inline-flex items-center gap-1 font-bold text-[#065f46] hover:underline"
                             >
-                              Request details via Support &rarr;
+                              <MessageCircle className="h-3 w-3" />
+                              +27 74 654 3765
                             </a>
                           </p>
                         </div>
@@ -3245,32 +3526,77 @@ export default function DashboardPage() {
                           </p>
                         )}
 
-                        <form
-                          onSubmit={handleSubmitEftUpgrade}
-                          className="flex flex-wrap items-center gap-2"
-                        >
-                          <input
-                            type="text"
-                            placeholder="Optional bank/PayShap reference"
-                            value={eftRef}
-                            onChange={(e) => setEftRef(e.target.value)}
-                            className="flex-1 min-w-[180px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={eftSubmitting}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-4 py-2 font-bold text-white transition hover:bg-[#0284c7] disabled:opacity-60"
+                        {eftErrorMsg && (
+                          <p className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                            {eftErrorMsg}
+                          </p>
+                        )}
+
+                        {eftPendingRequest ? (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-950 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold">
+                                Payment Pending Verification (
+                                {eftPendingRequest.plan} &bull; R
+                                {eftPendingRequest.amountZar.toFixed(2)})
+                              </span>
+                              <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                                Pending Review
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-amber-900">
+                              System Ref:{" "}
+                              <strong>{eftPendingRequest.referenceCode}</strong>{" "}
+                              &bull; Submitted Bank Proof:{" "}
+                              <strong>{eftPendingRequest.bankProofRef}</strong>
+                            </p>
+                            <p className="text-[11px] text-amber-900">
+                              For immediate activation if email takes time, send
+                              your POP on WhatsApp:{" "}
+                              <a
+                                href={`https://wa.me/27746543765?text=${encodeURIComponent(
+                                  `Hi RobQTech, please verify my PayShap payment for ${eftPendingRequest.plan}. System Ref: ${eftPendingRequest.referenceCode}, Bank Ref: ${eftPendingRequest.bankProofRef}.`
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-[#065f46] underline"
+                              >
+                                Message +27 74 654 3765 &rarr;
+                              </a>
+                            </p>
+                          </div>
+                        ) : (
+                          <form
+                            onSubmit={handleSubmitEftUpgrade}
+                            className="flex flex-wrap items-center gap-2"
                           >
-                            {eftSubmitting && (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            )}
-                            <span>
-                              {eftSubmitting
-                                ? "Submitting..."
-                                : `I've Paid (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}) — Activate`}
-                            </span>
-                          </button>
-                        </form>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Required: enter your bank / PayShap payment reference *"
+                              value={eftRef}
+                              onChange={(e) => {
+                                setEftRef(e.target.value);
+                                if (eftErrorMsg) setEftErrorMsg(null);
+                              }}
+                              className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={eftSubmitting}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-4 py-2 font-bold text-white transition hover:bg-[#0284c7] disabled:opacity-60"
+                            >
+                              {eftSubmitting && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              <span>
+                                {eftSubmitting
+                                  ? "Submitting..."
+                                  : `I've Paid (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}) — Activate`}
+                              </span>
+                            </button>
+                          </form>
+                        )}
                       </div>
 
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
@@ -3345,6 +3671,215 @@ export default function DashboardPage() {
                           </div>
                         </div>
                       </div>
+                    </div>
+                  )}
+
+                  {/* SECTION: ADMIN OVERVIEW (robqtech@gmail.com only) */}
+                  {section === "admin" && entitlements?.isAdmin && (
+                    <div className="space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h1 className="text-xl font-bold text-slate-900">
+                            Admin Overview
+                          </h1>
+                          <p className="text-xs text-slate-500">
+                            Verify PayShap / Instant EFT upgrades and monitor
+                            all user plans.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => loadData()}
+                          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Refresh Data
+                        </button>
+                      </div>
+
+                      {adminLoading && !adminData ? (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+                          Loading admin records...
+                        </div>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <p className="text-[11px] font-semibold uppercase text-slate-500">
+                                Total Users
+                              </p>
+                              <p className="mt-1 text-2xl font-bold text-slate-900">
+                                {adminData?.stats.totalUsers ?? 0}
+                              </p>
+                            </div>
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <p className="text-[11px] font-semibold uppercase text-slate-500">
+                                Active Paid
+                              </p>
+                              <p className="mt-1 text-2xl font-bold text-[#065f46]">
+                                {adminData?.stats.activePaid ?? 0}
+                              </p>
+                            </div>
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <p className="text-[11px] font-semibold uppercase text-slate-500">
+                                Pro Trials
+                              </p>
+                              <p className="mt-1 text-2xl font-bold text-[#1a73e8]">
+                                {adminData?.stats.activeTrials ?? 0}
+                              </p>
+                            </div>
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <p className="text-[11px] font-semibold uppercase text-slate-500">
+                                Pending PayShap
+                              </p>
+                              <p className="mt-1 text-2xl font-bold text-amber-600">
+                                {adminData?.stats.pendingRequests ?? 0}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                            <h2 className="text-sm font-bold text-slate-900">
+                              PayShap / Instant EFT Upgrade Requests
+                            </h2>
+                            {!adminData?.requests.length ? (
+                              <p className="text-xs text-slate-500">
+                                No PayShap upgrade requests yet.
+                              </p>
+                            ) : (
+                              <div className="space-y-2.5">
+                                {adminData.requests.map((r) => (
+                                  <div
+                                    key={r.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
+                                  >
+                                    <div className="space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-bold text-slate-900">
+                                          {r.userEmail}
+                                        </span>
+                                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-800">
+                                          {r.plan} &bull; R
+                                          {r.amountZar.toFixed(2)}
+                                        </span>
+                                        <span
+                                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                            r.status === "pending"
+                                              ? "bg-amber-100 text-amber-800"
+                                              : r.status === "approved"
+                                                ? "bg-emerald-100 text-[#065f46]"
+                                                : "bg-rose-100 text-rose-700"
+                                          }`}
+                                        >
+                                          {r.status}
+                                        </span>
+                                      </div>
+                                      <p className="font-mono text-[11px] text-slate-600">
+                                        System Ref:{" "}
+                                        <strong>{r.referenceCode}</strong>{" "}
+                                        &bull; Bank Proof:{" "}
+                                        <strong>{r.bankProofRef}</strong>
+                                      </p>
+                                    </div>
+                                    {r.status === "pending" && (
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          disabled={adminBusyId === r.id}
+                                          onClick={() =>
+                                            handleAdminRequestAction(
+                                              r.id,
+                                              "approve"
+                                            )
+                                          }
+                                          className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white hover:bg-[#047857] disabled:opacity-60"
+                                        >
+                                          Approve &amp; Activate
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={adminBusyId === r.id}
+                                          onClick={() =>
+                                            handleAdminRequestAction(
+                                              r.id,
+                                              "reject"
+                                            )
+                                          }
+                                          className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                        >
+                                          Reject
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                            <h2 className="text-sm font-bold text-slate-900">
+                              All Users &amp; Subscriptions
+                            </h2>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left text-xs">
+                                <thead>
+                                  <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                                    <th className="py-2 pr-3">User / Business</th>
+                                    <th className="py-2 pr-3">Plan Status</th>
+                                    <th className="py-2 pr-3">Docs</th>
+                                    <th className="py-2">Period End</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {(adminData?.users ?? []).map((u) => (
+                                    <tr key={u.userId}>
+                                      <td className="py-2.5 pr-3">
+                                        <p className="font-semibold text-slate-900">
+                                          {u.businessName || u.userEmail || u.userId}
+                                        </p>
+                                        {u.userEmail && (
+                                          <p className="text-[11px] text-slate-500">
+                                            {u.userEmail}
+                                          </p>
+                                        )}
+                                      </td>
+                                      <td className="py-2.5 pr-3">
+                                        <span
+                                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                            u.effectiveBadge === "PRO" ||
+                                            u.effectiveBadge === "STANDARD"
+                                              ? "bg-emerald-100 text-[#065f46]"
+                                              : u.effectiveBadge === "PRO TRIAL"
+                                                ? "bg-sky-100 text-[#0284c7]"
+                                                : u.effectiveBadge === "EXPIRED"
+                                                  ? "bg-amber-100 text-amber-800"
+                                                  : u.effectiveBadge ===
+                                                      "CANCELED"
+                                                    ? "bg-rose-100 text-rose-700"
+                                                    : "bg-slate-100 text-slate-600"
+                                          }`}
+                                        >
+                                          {u.effectiveBadge}
+                                        </span>
+                                      </td>
+                                      <td className="py-2.5 pr-3 font-mono text-slate-700">
+                                        {u.invoiceCount}
+                                      </td>
+                                      <td className="py-2.5 text-slate-500">
+                                        {u.currentPeriodEnd
+                                          ? formatDisplayDate(
+                                              u.currentPeriodEnd.slice(0, 10)
+                                            )
+                                          : "—"}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </>
@@ -3452,6 +3987,86 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      {showExpiredModal &&
+        entitlements?.subscriptionStatus === "expired" && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trial-expired-title"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                    <Clock className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2
+                      id="trial-expired-title"
+                      className="text-base font-bold text-slate-900"
+                    >
+                      Your 7-day Pro trial has ended
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Your account is now on the Free tier.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowExpiredModal(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Close trial ended modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-1.5">
+                <p className="font-semibold text-slate-800">
+                  What changed &amp; what&apos;s safe:
+                </p>
+                <ul className="list-disc pl-4 space-y-1">
+                  <li>
+                    All your saved invoices, quotes, clients, and PDFs remain
+                    safe.
+                  </li>
+                  <li>
+                    Automated client emails, overdue reminders, intake links,
+                    Pay Now links, and API keys are paused.
+                  </li>
+                  <li>
+                    Upgrade anytime via PayShap (Standard R29.99/mo or Pro
+                    R89.99/mo).
+                  </li>
+                </ul>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowExpiredModal(false)}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Continue on Free Tier
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExpiredModal(false);
+                    selectSection("account");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#047857]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Upgrade via PayShap</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
     </div>
   );
 }

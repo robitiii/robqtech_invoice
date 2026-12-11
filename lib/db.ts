@@ -145,5 +145,20 @@ export async function ensureSchema(): Promise<void> {
     )
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS eft_upgrade_requests (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      user_email TEXT NOT NULL,
+      plan TEXT NOT NULL,
+      amount_zar NUMERIC(10, 2) NOT NULL,
+      reference_code TEXT NOT NULL,
+      bank_proof_ref TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ
+    )
+  `;
+
   schemaInitialized = true;
 }

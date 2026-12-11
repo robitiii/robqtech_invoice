@@ -3,6 +3,11 @@ import { ensureSchema, getSql } from "./db";
 import { UserEntitlements, UserPlan } from "@/types/invoice";
 
 export const MAX_FREE_SAVED_INVOICES = 5;
+export const ADMIN_EMAIL = "robqtech@gmail.com";
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return (email ?? "").trim().toLowerCase() === ADMIN_EMAIL;
+}
 
 export function buildEntitlements(
   userId: string | null,
@@ -13,7 +18,9 @@ export function buildEntitlements(
     trialEndsAt: string | null;
     trialDaysLeft: number;
     hasUsedTrial: boolean;
-    subscriptionStatus?: "active" | "trialing" | "canceled" | "none";
+    subscriptionStatus?: "active" | "trialing" | "canceled" | "expired" | "none";
+    currentPeriodEnd?: string | null;
+    isAdmin?: boolean;
   }
 ): UserEntitlements {
   const isStandardOrPro = plan === "STANDARD" || plan === "PRO";
@@ -34,6 +41,8 @@ export function buildEntitlements(
     trialDaysLeft: trial?.trialDaysLeft ?? 0,
     hasUsedTrial: trial?.hasUsedTrial ?? false,
     subscriptionStatus: trial?.subscriptionStatus ?? "none",
+    currentPeriodEnd: trial?.currentPeriodEnd ?? null,
+    isAdmin: trial?.isAdmin ?? false,
   };
 }
 
@@ -59,18 +68,40 @@ export async function getUserEntitlements(
   let trialEndsAt: string | null = null;
   let trialDaysLeft = 0;
   const hasUsedTrial = subRows.length > 0;
-  let subscriptionStatus: "active" | "trialing" | "canceled" | "none" = "none";
+  let subscriptionStatus:
+    | "active"
+    | "trialing"
+    | "canceled"
+    | "expired"
+    | "none" = "none";
+  let currentPeriodEnd: string | null = null;
 
   if (subRows.length > 0) {
     const row = subRows[0];
     const rawPlan = String(row.plan).toUpperCase();
     const status = String(row.status);
-    if (status === "active" || status === "trialing" || status === "canceled") {
+    if (
+      status === "active" ||
+      status === "trialing" ||
+      status === "canceled" ||
+      status === "expired"
+    ) {
       subscriptionStatus = status;
     }
 
+    if (row.current_period_end) {
+      currentPeriodEnd = new Date(String(row.current_period_end)).toISOString();
+    }
+
     if (status === "active") {
-      if (rawPlan === "STANDARD" || rawPlan === "PRO") {
+      if (row.current_period_end) {
+        const endMs = new Date(String(row.current_period_end)).getTime();
+        if (endMs > Date.now() && (rawPlan === "STANDARD" || rawPlan === "PRO")) {
+          plan = rawPlan;
+        } else {
+          subscriptionStatus = "expired";
+        }
+      } else if (rawPlan === "STANDARD" || rawPlan === "PRO") {
         plan = rawPlan;
       }
     } else if (status === "trialing" && row.current_period_end) {
@@ -82,16 +113,23 @@ export async function getUserEntitlements(
         trialEndsAt = new Date(endMs).toISOString();
         trialDaysLeft = Math.max(1, Math.ceil((endMs - nowMs) / 86400000));
       } else {
-        subscriptionStatus = "canceled";
+        subscriptionStatus = "expired";
       }
     }
   }
 
-  // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
-  // Only apply if there is no explicit canceled row in Postgres.
-  if (plan === "FREE" && subscriptionStatus !== "canceled") {
-    try {
-      const user = await currentUser();
+  let isAdmin = false;
+  try {
+    const user = await currentUser();
+    const userEmail =
+      user?.primaryEmailAddress?.emailAddress ??
+      user?.emailAddresses?.[0]?.emailAddress ??
+      "";
+    isAdmin = isAdminEmail(userEmail);
+
+    // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
+    // Only apply if there is no explicit canceled row in Postgres.
+    if (plan === "FREE" && subscriptionStatus !== "canceled") {
       const metaPlan = String(
         (user?.publicMetadata as Record<string, unknown> | undefined)?.plan ??
           ""
@@ -106,9 +144,9 @@ export async function getUserEntitlements(
           DO UPDATE SET plan = EXCLUDED.plan, status = 'active', updated_at = NOW()
         `.catch(() => {});
       }
-    } catch {
-      // Non-fatal if called outside request context
     }
+  } catch {
+    // Non-fatal if called outside request context
   }
 
   const countRows = await sql`
@@ -124,5 +162,7 @@ export async function getUserEntitlements(
     trialDaysLeft,
     hasUsedTrial,
     subscriptionStatus,
+    currentPeriodEnd,
+    isAdmin,
   });
 }

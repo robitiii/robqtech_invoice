@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
   const exp = Number(req.nextUrl.searchParams.get("exp") ?? 0);
   const sig = req.nextUrl.searchParams.get("sig") ?? "";
   const email = req.nextUrl.searchParams.get("email") ?? "";
+  const reqId = req.nextUrl.searchParams.get("reqId") ?? "";
 
   if (!verifyActivationToken(uid, plan, exp, sig)) {
     return new NextResponse(
@@ -51,6 +52,70 @@ export async function GET(req: NextRequest) {
       user_email = COALESCE(EXCLUDED.user_email, subscriptions.user_email),
       updated_at = NOW()
   `;
+
+  if (reqId) {
+    await sql`
+      UPDATE eft_upgrade_requests
+      SET status = 'approved', reviewed_at = NOW()
+      WHERE id = ${reqId} AND user_id = ${uid}
+    `;
+  } else {
+    await sql`
+      UPDATE eft_upgrade_requests
+      SET status = 'approved', reviewed_at = NOW()
+      WHERE user_id = ${uid} AND status = 'pending'
+    `;
+  }
+
+  await sql`
+    INSERT INTO notifications (id, user_id, title, message, type)
+    VALUES (
+      ${crypto.randomUUID()},
+      ${uid},
+      ${`${plan} Plan Activated`},
+      ${`Payment verified! Your ${plan} plan is now active for 30 days.`},
+      'payment'
+    )
+  `.catch(() => {});
+
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey && email && email.includes("@")) {
+    const validUntilFormatted = new Date(periodEnd).toLocaleDateString("en-ZA", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from:
+          process.env.RESEND_FROM_EMAIL ||
+          "RobQTech Billing <onboarding@resend.dev>",
+        to: [email],
+        subject: `Your RobQTech Billing ${plan} Plan is Active!`,
+        html: `
+          <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+              <div style="height:6px;background:#065f46;"></div>
+              <div style="padding:24px;">
+                <h1 style="margin:0 0 12px;font-size:20px;color:#065f46;">Payment Verified — ${plan} Activated!</h1>
+                <p style="margin:0 0 12px;font-size:14px;color:#334155;">
+                  Thank you! Your PayShap / Instant EFT payment has been confirmed and your <strong>${plan}</strong> plan is now active until <strong>${validUntilFormatted}</strong>.
+                </p>
+                <a href="${req.nextUrl.origin}/dashboard" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
+                  Open Dashboard
+                </a>
+              </div>
+            </div>
+          </div>
+        `,
+      }),
+    }).catch(() => {});
+  }
 
   return new NextResponse(
     `<html><body style="font-family:Inter,Arial,sans-serif;padding:40px;background:#f8fafc;color:#0f172a;">
