@@ -37,16 +37,16 @@ export async function sendSubscriptionWelcomeEmail({
       html: `
         <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
           <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
-            <div style="height:6px;background:#065f46;"></div>
+            <div style="height:6px;background:#1a73e8;"></div>
             <div style="padding:24px;">
-              <p style="margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#065f46;">
+              <p style="margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#1a73e8;">
                 RobQTech Billing &bull; ${planLabel}
               </p>
               <h1 style="margin:0 0 14px;font-size:20px;color:#0f172a;">
                 ${isTrial ? "Your 7-Day Pro Free Trial is Active!" : `You're subscribed to ${planLabel}`}
               </h1>
               <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
-                You now have full access to automated overdue follow-ups, direct client emails, hosted <code>/i/[id]</code> payment links, Client Directory, and white-label PDFs.
+                You now have full access to automated overdue follow-ups, direct client emails, hosted payment links, Client Directory, and white-label PDFs.
               </p>
               <div style="margin:18px 0;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;color:#334155;">
                 <p style="margin:0 0 6px;"><strong>${isTrial ? "Trial Ends On:" : "Next Billing Date:"}</strong> ${endDateLabel}</p>
@@ -110,7 +110,7 @@ export async function sendPreBillingReminderEmail({
                 As promised, here is your advance reminder before your 7-day Pro trial ends. Keep automated overdue follow-ups and client delivery active for <strong>R89.99/mo</strong>, or cancel anytime with one click in your Account settings.
               </p>
               <p style="margin:20px 0 0;">
-                <a href="${origin}/dashboard" style="display:inline-block;padding:12px 20px;background:#065f46;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">
+                <a href="${origin}/dashboard" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">
                   Manage or Cancel Plan
                 </a>
               </p>

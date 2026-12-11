@@ -461,7 +461,7 @@ export default function LandingPage() {
                 <li className="flex items-center gap-2">
                   <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
                   <span>
-                    Shareable hosted invoice links (/i/[id]) with Pay Now
+                    Shareable hosted invoice links with Pay Now
                   </span>
                 </li>
               </ul>
@@ -670,44 +670,44 @@ export default function LandingPage() {
               </Suspense>
             </div>
 
-            {/* Pro */}
-            <div className="relative flex flex-col justify-between rounded-2xl border-2 border-[#065f46] bg-emerald-50/25 p-6">
-              <span className="absolute -top-3 right-5 rounded-full bg-[#065f46] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+            {/* Pro (Google-inspired Obsidian + Royal Blue #1a73e8) */}
+            <div className="relative flex flex-col justify-between rounded-2xl border-2 border-[#1a73e8] bg-[#0b1120] p-6 text-white shadow-[0_20px_50px_-15px_rgba(26,115,232,0.28)]">
+              <span className="absolute -top-3 right-5 rounded-full bg-[#1a73e8] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
                 7-Day Free Trial
               </span>
               <div>
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-[#065f46]">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a73e8]/20 text-[#60a5fa]">
                     <CrownSimple size={19} weight="duotone" />
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">Pro</h3>
+                  <h3 className="text-base font-bold text-white">Pro</h3>
                 </div>
-                <p className="mt-3 font-mono text-3xl font-extrabold text-[#065f46]">
+                <p className="mt-3 font-mono text-3xl font-extrabold text-white">
                   R89.99
-                  <span className="text-xs font-medium text-slate-500">/mo</span>
+                  <span className="text-xs font-medium text-slate-400">/mo</span>
                 </p>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-slate-300">
                   Full automation &amp; receivables tracking
                 </p>
-                <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-800">
+                <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-200">
                   <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
                     <span>Everything in Standard</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
-                    <span>Automated email delivery &amp; /i/[id] links</span>
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
+                    <span>Automated email delivery &amp; hosted payment links</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
                     <span>Daily automated overdue follow-up emails</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
                     <span>Embedded Pay Now links &amp; Custom Domain</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
+                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
                     <span>External Platform REST API Keys</span>
                   </li>
                 </ul>
@@ -717,7 +717,7 @@ export default function LandingPage() {
                   <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
                     <button
                       type="button"
-                      className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#065f46] py-2.5 text-xs font-bold text-white hover:bg-[#047857]"
+                      className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#1a73e8] py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1557b0]"
                     >
                       Start 7-Day Free Pro Trial
                     </button>
@@ -726,7 +726,7 @@ export default function LandingPage() {
                 <Show when="signed-in">
                   <Link
                     href="/dashboard"
-                    className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#065f46] py-2.5 text-xs font-bold text-white hover:bg-[#047857]"
+                    className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#1a73e8] py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1557b0]"
                   >
                     Manage Pro Trial in Dashboard
                   </Link>
