@@ -34,7 +34,7 @@ export function RobQTechLogo({
           </span>
         </div>
         {showSubtext && (
-          <span className="mt-0.5 text-[11px] font-medium text-slate-500">
+          <span className="mt-0.5 hidden text-[11px] font-medium text-slate-500 sm:block">
             by RobQTech Solutions
           </span>
         )}

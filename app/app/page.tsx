@@ -478,7 +478,7 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-slate-50">
       <Navbar
         onDownloadPdf={handleDownloadPdf}
         onPrint={handlePrintOrDownload}
@@ -553,10 +553,10 @@ export default function WorkspacePage() {
       </div>
 
       {/* Main Split-Screen Workspace */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 lg:grid lg:grid-cols-12 print:block print:max-w-none">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden lg:grid lg:grid-cols-12 print:block print:max-w-none">
         {/* Left Panel: Editor */}
         <div
-          className={`no-print border-r border-slate-200 bg-slate-50/70 px-4 py-5 sm:px-6 lg:col-span-5 xl:col-span-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
+          className={`no-print min-w-0 border-r border-slate-200 bg-slate-50/70 px-3 py-4 sm:px-6 sm:py-5 lg:col-span-5 xl:col-span-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
             }`}
         >
           {editorMode === "guided" ? (

@@ -67,9 +67,9 @@ export function Navbar({
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-6">
         {/* Left: Brand & robqtech.co.za backlink */}
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <RobQTechLogo />
           <a
             href="https://robqtech.co.za"
@@ -125,7 +125,7 @@ export function Navbar({
                 type="button"
                 onClick={onSaveToCloud}
                 disabled={savingCloud}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 sm:inline-flex"
                 title="Save this invoice to your cloud account"
               >
                 {savingCloud ? (
@@ -221,7 +221,7 @@ export function Navbar({
           <button
             type="button"
             onClick={() => onOpenProModal("UPGRADE_CTA")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-[#065f46] transition hover:bg-emerald-100"
+            className="hidden items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-[#065f46] transition hover:bg-emerald-100 sm:inline-flex"
           >
             <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
             <span className="hidden sm:inline">
