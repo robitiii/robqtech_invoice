@@ -41,9 +41,23 @@ const SOFTWARE_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "RobQTech Billing",
+  alternateName: ["RobQTech Invoicing", "RobQTech Invoice App"],
+  description:
+    "Send A4 quotes and 15% SARS VAT invoices on WhatsApp in 15 seconds. Built for South African contractors, electricians, plumbers, solar installers, builders, and freelancers.",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   url: "https://invoice.robqtech.co.za/",
+  publisher: {
+    "@type": "Organization",
+    name: "RobQTech Solutions",
+    url: "https://robqtech.co.za/",
+    telephone: "+27 79 174 0427",
+  },
+  audience: {
+    "@type": "Audience",
+    audienceType:
+      "Contractors, Electricians, Plumbers, Solar Installers, Builders, Handymen, Freelancers, and South African Small Businesses",
+  },
   offers: [
     { "@type": "Offer", price: "0", priceCurrency: "ZAR", name: "Free" },
     {
@@ -59,23 +73,23 @@ const SOFTWARE_JSON_LD = {
 const JOURNEY_STEPS = [
   {
     step: "01",
-    title: "Client fills your live Intake Link",
-    desc: "Share your personal /intake link on WhatsApp. Clients enter their own company, address & VAT# in 15 seconds—no back-and-forth typing.",
+    title: "Let your client fill their details",
+    desc: "Send your personal link on WhatsApp. Your client types their own company name, address, and VAT number once—no back-and-forth typing.",
   },
   {
     step: "02",
-    title: "Send a clean A4 Quotation",
-    desc: "Itemise labour, materials, call-out fees, and 15% SARS VAT. Share the crisp A4 PDF straight to WhatsApp or email.",
+    title: "Send an A4 quote in 15s",
+    desc: "Add labour, materials, and 15% VAT on your phone, then share the clean A4 quote straight to WhatsApp or email.",
   },
   {
     step: "03",
-    title: "Convert quote to invoice in 1 click",
-    desc: "When the client says yes, convert the accepted quotation into a Tax Invoice instantly—with your EFT & PayShap details attached.",
+    title: "Turn quote into invoice in 1 click",
+    desc: "When the client approves your quote, turn it into a Tax Invoice in one tap—with your EFT & PayShap details ready.",
   },
   {
     step: "04",
-    title: "Track & chase overdue automatically",
-    desc: "Monitor Pending, Overdue, and Collected cashflow in your Dashboard while automated reminders follow up on late payments.",
+    title: "See who paid & chase late EFTs",
+    desc: "Check what is Paid, Pending, or Overdue in one place while automatic reminders follow up on unpaid invoices.",
   },
 ];
 
@@ -116,17 +130,17 @@ const INDUSTRIES = [
   {
     icon: Lightning,
     title: "Electricians & Solar Installers",
-    desc: "Quote inverters, panels, DB boards, CoC certificates, and labour clearly. Collect deposits faster and convert approved quotes to final invoices.",
+    desc: "Quote inverters, panels, DB boards, CoCs, and labour in 15 seconds. Turn accepted quotes into invoices in one tap.",
   },
   {
     icon: HardHat,
     title: "Plumbers, Builders & Contractors",
-    desc: "Send professional estimates from site on your phone. Let clients fill their own address via Intake Link while you focus on the job.",
+    desc: "Send quotes from site on your phone. Let clients enter their own address via your link while you focus on the job.",
   },
   {
     icon: Briefcase,
-    title: "Freelancers & Growing SMBs",
-    desc: "Issue white-label Tax Invoices, track business expenses, view monthly Revenue vs Receipts, and automate overdue payment reminders.",
+    title: "Freelancers & Small Businesses",
+    desc: "Send clean white-label Tax Invoices, see who has paid, and let automatic reminders chase overdue EFTs.",
   },
 ];
 
@@ -154,6 +168,19 @@ const FAQS = [
 ];
 
 export default function LandingPage() {
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
+  };
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#fafbfc] text-slate-900">
       <script
@@ -163,6 +190,10 @@ export default function LandingPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(SOFTWARE_JSON_LD) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
 
       {/* Top Navigation */}
@@ -260,48 +291,49 @@ export default function LandingPage() {
         <div className="grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-              Quotations &bull; Tax Invoices &bull; Collections for South Africa
+              Quotes &amp; Invoices on Your Phone
             </p>
             <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl lg:leading-[1.06]">
-              From quotation to paid invoice. Built for South African
-              businesses.
+              Send quotes &amp; invoices on WhatsApp in 15 seconds.
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-              Send crisp A4 quotations and SARS-compliant 15% VAT Tax Invoices
-              on WhatsApp or email, convert accepted quotes in one click, and
-              let automated reminders chase overdue EFT payments.
+              Built for South African electricians, plumbers, solar installers,
+              contractors, and freelancers. Create clean A4 quotes and invoices
+              from your phone, share on WhatsApp, and track who has paid.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link
+                href="/app"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0369a1]"
+              >
+                <span>Create Your First Invoice Free</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+
               <Suspense fallback={null}>
                 <Show when="signed-out">
-                  <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
+                  <SignUpButton
+                    mode="modal"
+                    forceRedirectUrl="/dashboard/account?plan=PRO"
+                  >
                     <button
                       type="button"
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0369a1]"
+                      className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
                     >
-                      <span>Start 7-day free trial</span>
-                      <ArrowRight className="h-4 w-4" />
+                      Start 7-Day Pro Trial
                     </button>
                   </SignUpButton>
                 </Show>
                 <Show when="signed-in">
                   <Link
-                    href="/app"
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0369a1]"
+                    href="/dashboard"
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
                   >
-                    <span>Open Quote &amp; Invoice Workspace</span>
-                    <ArrowRight className="h-4 w-4" />
+                    Open Dashboard
                   </Link>
                 </Show>
               </Suspense>
-
-              <Link
-                href="/app"
-                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
-              >
-                Try free, no account
-              </Link>
             </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-500">
@@ -319,49 +351,20 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Top Free Trial CTA Banner (right below Hero) */}
-      <section className="border-y border-slate-800 bg-slate-950 py-10 text-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-4 sm:flex-row sm:items-center sm:px-6">
-          <div className="max-w-xl">
-            <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-              Ready to send your next quote or invoice in 30 seconds?
-            </h2>
-            <p className="mt-1.5 text-xs sm:text-sm text-slate-300">
-              Start free with no card required, or activate your 7-day Pro free
-              trial and cancel anytime.
-            </p>
+      {/* 3-Point Trust Strip (right below Hero) */}
+      <section className="border-y border-slate-800 bg-slate-950 py-5 text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 text-xs font-semibold text-slate-200 sm:justify-between sm:px-6 sm:text-sm">
+          <div className="flex items-center gap-2">
+            <CheckCircle size={16} weight="fill" className="text-[#38bdf8]" />
+            <span>Works on any phone — no app download</span>
           </div>
-          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
-            <Suspense fallback={null}>
-              <Show when="signed-out">
-                <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
-                  <button
-                    type="button"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0284c7] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#0369a1] sm:w-auto"
-                  >
-                    <span>Start 7-Day Free Trial</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </SignUpButton>
-              </Show>
-              <Show when="signed-in">
-                <Link
-                  href="/app"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0284c7] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#0369a1] sm:w-auto"
-                >
-                  <span>Open Workspace</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Show>
-            </Suspense>
-            <a
-              href="https://robqtech.co.za/ticket"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-full items-center justify-center rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-900 sm:w-auto"
-            >
-              Contact Support
-            </a>
+          <div className="flex items-center gap-2">
+            <CheckCircle size={16} weight="fill" className="text-[#34d399]" />
+            <span>15% SARS VAT &amp; EFT / PayShap built in</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <CheckCircle size={16} weight="fill" className="text-[#60a5fa]" />
+            <span>Free to start — no card required</span>
           </div>
         </div>
       </section>
@@ -373,10 +376,10 @@ export default function LandingPage() {
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-            Complete Workflow
+            How It Works
           </p>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-            Enquiry to paid EFT—without spreadsheets or re-typing.
+            4 simple steps from client enquiry to paid EFT.
           </h2>
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -411,13 +414,12 @@ export default function LandingPage() {
               Quotations &amp; Estimates
             </p>
             <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Quote jobs cleanly on site. Convert to an invoice in one click.
+              Send a quote on site. Turn it into an invoice in 1 click.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-slate-600">
-              Select an industry below to see how electricians, solar
-              installers, plumbers, contractors, and freelancers prepare
-              itemised quotes and flip accepted quotes straight into Tax
-              Invoices.
+              Pick your trade below to see how South African electricians, solar
+              installers, plumbers, contractors, and freelancers send quotes
+              and flip approved jobs straight into invoices.
             </p>
           </div>
 
@@ -434,15 +436,15 @@ export default function LandingPage() {
           <div className="grid items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-5 space-y-4">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#065f46]">
-                Invoicing &amp; Cashflow Visibility
+                Payment Tracking
               </p>
               <h2 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                Know who paid, who&apos;s overdue, and what&apos;s coming in.
+                See who paid and who still owes you.
               </h2>
               <p className="text-sm leading-relaxed text-slate-600">
-                Every invoice is saved to your Dashboard with real-time
-                receivables tracking, monthly Revenue vs Receipts charts,
-                expense logging, and 0–90+ day aging buckets.
+                Every quote and invoice is saved in your Dashboard. See what is
+                Paid, Pending, or Overdue at a glance—and let automatic emails
+                follow up on late payments.
               </p>
               <ul className="space-y-2.5 text-xs font-medium text-slate-700 pt-1">
                 <li className="flex items-center gap-2">
@@ -492,10 +494,10 @@ export default function LandingPage() {
           {/* Industries */}
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-              Built for South African Teams
+              Who It&apos;s For
             </p>
             <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Practical for trades on site. Clean enough for client studios.
+              Built for busy South African businesses.
             </h2>
 
             <div className="mt-8 grid gap-6 md:grid-cols-3">

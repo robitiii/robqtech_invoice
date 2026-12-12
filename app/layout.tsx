@@ -18,20 +18,26 @@ export const metadata: Metadata = {
   applicationName: "RobQTech Billing",
   title: {
     default:
-      "RobQTech Billing — Quotations, Tax Invoices & Collections for South Africa",
+      "RobQTech Billing — Send Quotes & Invoices on WhatsApp in 15s | South Africa",
     template: "%s | RobQTech Billing",
   },
   description:
-    "Create professional quotations, convert accepted quotes to SARS-compliant 15% VAT Tax Invoices in one click, share on WhatsApp, and get paid via SA EFT & PayShap.",
+    "Create and send A4 quotes & invoices on WhatsApp in 15 seconds. Built for South African electricians, plumbers, solar installers, contractors, and freelancers—with 15% SARS VAT, PayShap/EFT, and payment tracking.",
   keywords: [
-    "South African invoice generator",
-    "quotation software South Africa",
-    "SARS tax invoice template",
-    "15% VAT invoice South Africa",
-    "contractor quote to invoice",
-    "PayShap EFT invoice",
+    "RobQTech invoicing",
     "RobQTech Billing",
     "RobQTech Solutions",
+    "invoicing app South Africa",
+    "invoice software for contractors South Africa",
+    "electrician quote and invoice app",
+    "plumber invoicing software South Africa",
+    "solar installer quotation software",
+    "builder and handyman invoice app",
+    "maintenance company invoicing South Africa",
+    "freelancer invoice generator South Africa",
+    "WhatsApp invoice generator",
+    "SARS 15% VAT tax invoice",
+    "PayShap EFT invoice",
   ],
   authors: [{ name: "RobQTech Solutions", url: "https://robqtech.co.za" }],
   creator: "RobQTech Solutions",
@@ -56,11 +62,11 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title:
-      "RobQTech Billing — From Quotation to Paid Invoice for South African Businesses",
+      "RobQTech Billing — Send Quotes & Invoices on WhatsApp in 15 Seconds",
     description:
-      "Professional quotations, 1-click Quote-to-Invoice conversion, 15% SARS VAT Tax Invoices, WhatsApp PDFs, and automated overdue reminders.",
+      "Built for South African contractors, electricians, plumbers, solar installers, and freelancers. Quote fast, convert to 15% VAT Tax Invoices, and track payments.",
     url: "https://invoice.robqtech.co.za/",
-    siteName: "RobQTech Solutions",
+    siteName: "RobQTech Billing",
     locale: "en_ZA",
     type: "website",
     images: [
@@ -68,15 +74,15 @@ export const metadata: Metadata = {
         url: "/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "RobQTech Billing — Quotations, Tax Invoices & Collections",
+        alt: "RobQTech Billing — Send Quotes & Invoices on WhatsApp in 15s",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "RobQTech Billing — South African Quotations & Tax Invoices",
+    title: "RobQTech Billing — Send Quotes & Invoices on WhatsApp in 15s",
     description:
-      "Quote fast, convert to SARS-compliant Tax Invoices in one click, and track payments effortlessly.",
+      "Built for South African contractors, electricians, plumbers, solar installers, and freelancers.",
     images: ["/opengraph-image"],
   },
 };
