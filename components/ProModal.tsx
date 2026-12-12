@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Show, SignInButton } from "@clerk/nextjs";
 import {
   ArrowLeft,
@@ -112,6 +113,7 @@ export function ProModal({
   onTrialStarted,
   onClose,
 }: ProModalProps) {
+  const router = useRouter();
   const [loadingPlan, setLoadingPlan] = useState<"STANDARD" | "PRO" | null>(
     null
   );
@@ -205,25 +207,17 @@ export function ProModal({
         return;
       }
       if (data.mode === "payshap" || data.mode === "stub") {
-        const refRes = await fetch(
-          `/api/subscription/eft-request?plan=${targetPlan}`
-        );
-        if (refRes.ok) {
-          const refData = (await refRes.json()) as {
-            referenceCode?: string;
-            pendingRequest?: {
-              plan: string;
-              amountZar: number;
-              referenceCode: string;
-              bankProofRef: string;
-            } | null;
-          };
-          const code = refData.referenceCode ?? "";
-          setPayshapCode(code);
-          setPayshapInputRef(code);
-          setPayshapPending(refData.pendingRequest ?? null);
+        try {
+          window.dispatchEvent(
+            new CustomEvent("robqtech:select-account-plan", {
+              detail: { plan: targetPlan },
+            })
+          );
+        } catch {
+          // ignore
         }
-        setPayshapPlan(targetPlan);
+        onClose();
+        router.push(`/dashboard/account?plan=${targetPlan}`);
         return;
       }
       setFeedback(

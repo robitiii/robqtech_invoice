@@ -569,7 +569,7 @@ export default function WorkspacePage() {
               </div>
               <div className="flex items-center gap-2">
                 <Link
-                  href="/dashboard?section=account"
+                  href="/dashboard/account"
                   className="rounded-lg bg-[#065f46] px-3 py-1 font-bold text-white hover:bg-[#047857]"
                 >
                   Upgrade via PayShap
@@ -865,7 +865,7 @@ export default function WorkspacePage() {
                   Continue on Free Tier
                 </button>
                 <Link
-                  href="/dashboard?section=account"
+                  href="/dashboard/account"
                   onClick={() => setShowExpiredModal(false)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#047857]"
                 >

@@ -650,7 +650,10 @@ export default function LandingPage() {
               </div>
               <Suspense fallback={null}>
                 <Show when="signed-out">
-                  <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
+                  <SignUpButton
+                    mode="modal"
+                    forceRedirectUrl="/dashboard/account?plan=STANDARD"
+                  >
                     <button
                       type="button"
                       className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#0284c7] py-2.5 text-xs font-bold text-white hover:bg-[#0369a1]"
@@ -661,10 +664,10 @@ export default function LandingPage() {
                 </Show>
                 <Show when="signed-in">
                   <Link
-                    href="/dashboard"
+                    href="/dashboard/account?plan=STANDARD"
                     className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#0284c7] py-2.5 text-xs font-bold text-white hover:bg-[#0369a1]"
                   >
-                    Manage Plan in Dashboard
+                    Choose Standard — R29.99/mo
                   </Link>
                 </Show>
               </Suspense>
@@ -714,7 +717,10 @@ export default function LandingPage() {
               </div>
               <Suspense fallback={null}>
                 <Show when="signed-out">
-                  <SignUpButton mode="modal" forceRedirectUrl="/dashboard">
+                  <SignUpButton
+                    mode="modal"
+                    forceRedirectUrl="/dashboard/account?plan=PRO"
+                  >
                     <button
                       type="button"
                       className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#1a73e8] py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1557b0]"
@@ -725,10 +731,10 @@ export default function LandingPage() {
                 </Show>
                 <Show when="signed-in">
                   <Link
-                    href="/dashboard"
+                    href="/dashboard/account?plan=PRO"
                     className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#1a73e8] py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1557b0]"
                   >
-                    Manage Pro Trial in Dashboard
+                    Upgrade / Manage Pro in Account
                   </Link>
                 </Show>
               </Suspense>
