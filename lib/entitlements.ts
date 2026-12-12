@@ -56,6 +56,39 @@ export async function getUserEntitlements(
   await ensureSchema();
   const sql = getSql();
 
+  const countRows = await sql`
+    SELECT COUNT(*)::int AS total
+    FROM invoices
+    WHERE user_id = ${userId}
+  `;
+  const savedInvoiceCount = Number(countRows[0]?.total ?? 0);
+
+  let isAdmin = false;
+  let clerkUser: Awaited<ReturnType<typeof currentUser>> = null;
+  try {
+    clerkUser = await currentUser();
+    const userEmail =
+      clerkUser?.primaryEmailAddress?.emailAddress ??
+      clerkUser?.emailAddresses?.[0]?.emailAddress ??
+      "";
+    isAdmin = isAdminEmail(userEmail);
+  } catch {
+    // Non-fatal if called outside request context
+  }
+
+  // Platform Owner / Admin always has unlimited Pro access without a subscription or trial
+  if (isAdmin) {
+    return buildEntitlements(userId, "PRO", savedInvoiceCount, {
+      isTrialing: false,
+      trialEndsAt: null,
+      trialDaysLeft: 0,
+      hasUsedTrial: false,
+      subscriptionStatus: "active",
+      currentPeriodEnd: null,
+      isAdmin: true,
+    });
+  }
+
   const subRows = await sql`
     SELECT plan, status, current_period_end
     FROM subscriptions
@@ -118,43 +151,24 @@ export async function getUserEntitlements(
     }
   }
 
-  let isAdmin = false;
-  try {
-    const user = await currentUser();
-    const userEmail =
-      user?.primaryEmailAddress?.emailAddress ??
-      user?.emailAddresses?.[0]?.emailAddress ??
-      "";
-    isAdmin = isAdminEmail(userEmail);
-
-    // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
-    // Only apply if there is no explicit canceled row in Postgres.
-    if (plan === "FREE" && subscriptionStatus !== "canceled") {
-      const metaPlan = String(
-        (user?.publicMetadata as Record<string, unknown> | undefined)?.plan ??
-          ""
-      ).toUpperCase();
-      if (metaPlan === "STANDARD" || metaPlan === "PRO") {
-        plan = metaPlan;
-        subscriptionStatus = "active";
-        await sql`
-          INSERT INTO subscriptions (user_id, plan, status, updated_at)
-          VALUES (${userId}, ${metaPlan}, 'active', NOW())
-          ON CONFLICT (user_id)
-          DO UPDATE SET plan = EXCLUDED.plan, status = 'active', updated_at = NOW()
-        `.catch(() => {});
-      }
+  // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
+  // Only apply if there is no explicit canceled row in Postgres.
+  if (plan === "FREE" && subscriptionStatus !== "canceled" && clerkUser) {
+    const metaPlan = String(
+      (clerkUser.publicMetadata as Record<string, unknown> | undefined)?.plan ??
+        ""
+    ).toUpperCase();
+    if (metaPlan === "STANDARD" || metaPlan === "PRO") {
+      plan = metaPlan;
+      subscriptionStatus = "active";
+      await sql`
+        INSERT INTO subscriptions (user_id, plan, status, updated_at)
+        VALUES (${userId}, ${metaPlan}, 'active', NOW())
+        ON CONFLICT (user_id)
+        DO UPDATE SET plan = EXCLUDED.plan, status = 'active', updated_at = NOW()
+      `.catch(() => {});
     }
-  } catch {
-    // Non-fatal if called outside request context
   }
-
-  const countRows = await sql`
-    SELECT COUNT(*)::int AS total
-    FROM invoices
-    WHERE user_id = ${userId}
-  `;
-  const savedInvoiceCount = Number(countRows[0]?.total ?? 0);
 
   return buildEntitlements(userId, plan, savedInvoiceCount, {
     isTrialing,

@@ -102,6 +102,8 @@ interface AdminOverviewData {
     activeTrials: number;
     expiredOrCanceled: number;
     pendingRequests: number;
+    estimatedMrrZar: number;
+    collectedPayShapZar: number;
   };
   users: {
     userId: string;
@@ -110,6 +112,7 @@ interface AdminOverviewData {
     plan: string;
     status: string;
     effectiveBadge: string;
+    isOwner?: boolean;
     currentPeriodEnd: string | null;
     invoiceCount: number;
     updatedAt: string | null;
@@ -245,6 +248,10 @@ export default function DashboardPage() {
   const [adminData, setAdminData] = useState<AdminOverviewData | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminBusyId, setAdminBusyId] = useState<string | null>(null);
+  const [ledgerFilter, setLedgerFilter] = useState<
+    "all" | "pending" | "approved" | "rejected"
+  >("all");
+  const [ledgerSearch, setLedgerSearch] = useState("");
   const [showExpiredModal, setShowExpiredModal] = useState(false);
   const [expiredBannerDismissed, setExpiredBannerDismissed] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -535,6 +542,33 @@ export default function DashboardPage() {
         action === "approve"
           ? "Plan approved & activated for 30 days!"
           : "Request marked as rejected."
+      );
+      await loadData();
+    } finally {
+      setAdminBusyId(null);
+    }
+  }
+
+  async function handleAdminUserAction(
+    targetUserId: string,
+    targetEmail: string,
+    action: "grant_pro" | "grant_standard" | "revoke"
+  ) {
+    setAdminBusyId(targetUserId);
+    try {
+      const res = await fetch("/api/admin/overview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserId, targetEmail, action }),
+      });
+      if (!res.ok) {
+        showToast("Unable to update user plan.");
+        return;
+      }
+      showToast(
+        action === "revoke"
+          ? "Plan revoked to Free tier."
+          : `Activated ${action === "grant_pro" ? "PRO" : "STANDARD"} (30 days) and logged to payment ledger!`
       );
       await loadData();
     } finally {
@@ -3336,96 +3370,132 @@ export default function DashboardPage() {
                       )}
 
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-bold text-slate-900">
-                                Current Plan:{" "}
-                                {entitlements?.isTrialing
-                                  ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
-                                  : entitlements?.plan ?? "FREE"}
+                        {entitlements?.isAdmin ? (
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-bold text-slate-900">
+                                  Current Plan: PLATFORM OWNER (PRO)
+                                </p>
+                                <span className="rounded-full bg-[#0b1120] px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                                  Owner &bull; Unlimited Access
+                                </span>
+                              </div>
+                              <p className="text-slate-600">
+                                Full Pro features enabled permanently with no
+                                subscription or billing required.
                               </p>
-                              {entitlements?.subscriptionStatus ===
-                                "canceled" && (
-                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
-                                  Cancelled &bull; No future billing
-                                </span>
-                              )}
-                              {entitlements?.subscriptionStatus ===
-                                "expired" && (
-                                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
-                                  Trial Expired
-                                </span>
-                              )}
-                              {entitlements?.subscriptionStatus === "active" &&
-                                entitlements?.plan !== "FREE" && (
-                                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#065f46]">
-                                    Active
-                                  </span>
-                                )}
+                              <p className="text-slate-500">
+                                Cloud-saved invoices:{" "}
+                                {entitlements?.savedInvoiceCount ?? 0}
+                              </p>
                             </div>
-                            {entitlements?.subscriptionStatus === "active" &&
-                              entitlements.currentPeriodEnd && (
-                                <p className="text-slate-600">
-                                  Valid until{" "}
-                                  <strong>
-                                    {formatDisplayDate(
-                                      entitlements.currentPeriodEnd.slice(0, 10)
-                                    )}
-                                  </strong>
-                                </p>
-                              )}
-                            {entitlements?.isTrialing &&
-                              entitlements.trialEndsAt && (
-                                <p className="text-slate-600">
-                                  Trial ends on{" "}
-                                  <strong>
-                                    {formatDisplayDate(
-                                      entitlements.trialEndsAt.slice(0, 10)
-                                    )}
-                                  </strong>{" "}
-                                  &bull; We&apos;ll email you a reminder before
-                                  billing.
-                                </p>
-                              )}
-                            <p className="text-slate-500">
-                              Cloud-saved invoices:{" "}
-                              {entitlements?.savedInvoiceCount ?? 0}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            {(entitlements?.plan !== "FREE" ||
-                              entitlements?.isTrialing) && (
-                              <button
-                                type="button"
-                                onClick={() => setShowCancelConfirm(true)}
-                                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 transition hover:bg-rose-100"
-                              >
-                                Cancel Anytime
-                              </button>
-                            )}
                             <button
                               type="button"
-                              onClick={() => setProModalFeature("UPGRADE_CTA")}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 font-bold text-white hover:bg-[#047857]"
+                              onClick={() => selectSection("admin")}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1120] px-4 py-2 font-bold text-white hover:bg-slate-800"
                             >
-                              <Sparkles className="h-3.5 w-3.5" />
-                              <span>
-                                {entitlements?.subscriptionStatus === "active" &&
-                                entitlements?.plan !== "FREE"
-                                  ? "Manage Plan"
-                                  : entitlements?.isTrialing
-                                    ? "Manage Trial / Upgrade"
-                                    : entitlements?.hasUsedTrial
-                                      ? "Upgrade Plan"
-                                      : "Start 7-Day Free Trial"}
-                              </span>
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              <span>Open Admin Payment Tracker</span>
                             </button>
                           </div>
-                        </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-bold text-slate-900">
+                                  Current Plan:{" "}
+                                  {entitlements?.isTrialing
+                                    ? `PRO TRIAL (${entitlements.trialDaysLeft}d left)`
+                                    : entitlements?.plan ?? "FREE"}
+                                </p>
+                                {entitlements?.subscriptionStatus ===
+                                  "canceled" && (
+                                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                                    Cancelled &bull; No future billing
+                                  </span>
+                                )}
+                                {entitlements?.subscriptionStatus ===
+                                  "expired" && (
+                                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                                    Trial Expired
+                                  </span>
+                                )}
+                                {entitlements?.subscriptionStatus ===
+                                  "active" &&
+                                  entitlements?.plan !== "FREE" && (
+                                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#065f46]">
+                                      Active
+                                    </span>
+                                  )}
+                              </div>
+                              {entitlements?.subscriptionStatus === "active" &&
+                                entitlements.currentPeriodEnd && (
+                                  <p className="text-slate-600">
+                                    Valid until{" "}
+                                    <strong>
+                                      {formatDisplayDate(
+                                        entitlements.currentPeriodEnd.slice(
+                                          0,
+                                          10
+                                        )
+                                      )}
+                                    </strong>
+                                  </p>
+                                )}
+                              {entitlements?.isTrialing &&
+                                entitlements.trialEndsAt && (
+                                  <p className="text-slate-600">
+                                    Trial ends on{" "}
+                                    <strong>
+                                      {formatDisplayDate(
+                                        entitlements.trialEndsAt.slice(0, 10)
+                                      )}
+                                    </strong>{" "}
+                                    &bull; We&apos;ll email you a reminder
+                                    before billing.
+                                  </p>
+                                )}
+                              <p className="text-slate-500">
+                                Cloud-saved invoices:{" "}
+                                {entitlements?.savedInvoiceCount ?? 0}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {(entitlements?.plan !== "FREE" ||
+                                entitlements?.isTrialing) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowCancelConfirm(true)}
+                                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-semibold text-rose-700 transition hover:bg-rose-100"
+                                >
+                                  Cancel Anytime
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setProModalFeature("UPGRADE_CTA")}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 font-bold text-white hover:bg-[#047857]"
+                              >
+                                <Sparkles className="h-3.5 w-3.5" />
+                                <span>
+                                  {entitlements?.subscriptionStatus ===
+                                    "active" && entitlements?.plan !== "FREE"
+                                    ? "Manage Plan"
+                                    : entitlements?.isTrialing
+                                      ? "Manage Trial / Upgrade"
+                                      : entitlements?.hasUsedTrial
+                                        ? "Upgrade Plan"
+                                        : "Start 7-Day Free Trial"}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
-                      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+                      {!entitlements?.isAdmin && (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="space-y-1">
                             <p className="font-bold text-slate-900">
@@ -3608,6 +3678,7 @@ export default function DashboardPage() {
                           </form>
                         )}
                       </div>
+                      )}
 
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -3712,20 +3783,31 @@ export default function DashboardPage() {
                         </div>
                       ) : (
                         <>
-                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
                             <div className="rounded-2xl border border-slate-200 bg-white p-4">
                               <p className="text-[11px] font-semibold uppercase text-slate-500">
-                                Total Users
+                                Estimated MRR
                               </p>
-                              <p className="mt-1 text-2xl font-bold text-slate-900">
-                                {adminData?.stats.totalUsers ?? 0}
+                              <p className="mt-1 text-2xl font-bold text-[#065f46]">
+                                R{(adminData?.stats.estimatedMrrZar ?? 0).toFixed(2)}
+                              </p>
+                            </div>
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <p className="text-[11px] font-semibold uppercase text-slate-500">
+                                PayShap Collected
+                              </p>
+                              <p className="mt-1 text-2xl font-bold text-[#1a73e8]">
+                                R
+                                {(
+                                  adminData?.stats.collectedPayShapZar ?? 0
+                                ).toFixed(2)}
                               </p>
                             </div>
                             <div className="rounded-2xl border border-slate-200 bg-white p-4">
                               <p className="text-[11px] font-semibold uppercase text-slate-500">
                                 Active Paid
                               </p>
-                              <p className="mt-1 text-2xl font-bold text-[#065f46]">
+                              <p className="mt-1 text-2xl font-bold text-slate-900">
                                 {adminData?.stats.activePaid ?? 0}
                               </p>
                             </div>
@@ -3733,7 +3815,7 @@ export default function DashboardPage() {
                               <p className="text-[11px] font-semibold uppercase text-slate-500">
                                 Pro Trials
                               </p>
-                              <p className="mt-1 text-2xl font-bold text-[#1a73e8]">
+                              <p className="mt-1 text-2xl font-bold text-[#0284c7]">
                                 {adminData?.stats.activeTrials ?? 0}
                               </p>
                             </div>
@@ -3748,82 +3830,145 @@ export default function DashboardPage() {
                           </div>
 
                           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                            <h2 className="text-sm font-bold text-slate-900">
-                              PayShap / Instant EFT Upgrade Requests
-                            </h2>
-                            {!adminData?.requests.length ? (
-                              <p className="text-xs text-slate-500">
-                                No PayShap upgrade requests yet.
-                              </p>
-                            ) : (
-                              <div className="space-y-2.5">
-                                {adminData.requests.map((r) => (
-                                  <div
-                                    key={r.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
-                                  >
-                                    <div className="space-y-1">
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <span className="font-bold text-slate-900">
-                                          {r.userEmail}
-                                        </span>
-                                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-800">
-                                          {r.plan} &bull; R
-                                          {r.amountZar.toFixed(2)}
-                                        </span>
-                                        <span
-                                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                            r.status === "pending"
-                                              ? "bg-amber-100 text-amber-800"
-                                              : r.status === "approved"
-                                                ? "bg-emerald-100 text-[#065f46]"
-                                                : "bg-rose-100 text-rose-700"
-                                          }`}
-                                        >
-                                          {r.status}
-                                        </span>
-                                      </div>
-                                      <p className="font-mono text-[11px] text-slate-600">
-                                        System Ref:{" "}
-                                        <strong>{r.referenceCode}</strong>{" "}
-                                        &bull; Bank Proof:{" "}
-                                        <strong>{r.bankProofRef}</strong>
-                                      </p>
-                                    </div>
-                                    {r.status === "pending" && (
-                                      <div className="flex items-center gap-2">
-                                        <button
-                                          type="button"
-                                          disabled={adminBusyId === r.id}
-                                          onClick={() =>
-                                            handleAdminRequestAction(
-                                              r.id,
-                                              "approve"
-                                            )
-                                          }
-                                          className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white hover:bg-[#047857] disabled:opacity-60"
-                                        >
-                                          Approve &amp; Activate
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={adminBusyId === r.id}
-                                          onClick={() =>
-                                            handleAdminRequestAction(
-                                              r.id,
-                                              "reject"
-                                            )
-                                          }
-                                          className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-                                        >
-                                          Reject
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <h2 className="text-sm font-bold text-slate-900">
+                                PayShap &amp; Manual Payment Ledger
+                              </h2>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Search email or ref..."
+                                  value={ledgerSearch}
+                                  onChange={(e) =>
+                                    setLedgerSearch(e.target.value)
+                                  }
+                                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                                />
+                                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
+                                  {(
+                                    [
+                                      "all",
+                                      "pending",
+                                      "approved",
+                                      "rejected",
+                                    ] as const
+                                  ).map((st) => (
+                                    <button
+                                      key={st}
+                                      type="button"
+                                      onClick={() => setLedgerFilter(st)}
+                                      className={`rounded-lg px-2.5 py-1 capitalize transition ${
+                                        ledgerFilter === st
+                                          ? "bg-white text-slate-900 shadow-xs"
+                                          : "text-slate-600"
+                                      }`}
+                                    >
+                                      {st}
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
-                            )}
+                            </div>
+                            {(() => {
+                              const q = ledgerSearch.trim().toLowerCase();
+                              const filtered = (adminData?.requests ?? []).filter(
+                                (r) => {
+                                  if (
+                                    ledgerFilter !== "all" &&
+                                    r.status !== ledgerFilter
+                                  ) {
+                                    return false;
+                                  }
+                                  if (!q) return true;
+                                  return (
+                                    r.userEmail.toLowerCase().includes(q) ||
+                                    r.referenceCode.toLowerCase().includes(q) ||
+                                    r.bankProofRef.toLowerCase().includes(q)
+                                  );
+                                }
+                              );
+                              if (!filtered.length) {
+                                return (
+                                  <p className="text-xs text-slate-500">
+                                    No matching payment records.
+                                  </p>
+                                );
+                              }
+                              return (
+                                <div className="space-y-2.5">
+                                  {filtered.map((r) => (
+                                    <div
+                                      key={r.id}
+                                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
+                                    >
+                                      <div className="space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="font-bold text-slate-900">
+                                            {r.userEmail}
+                                          </span>
+                                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-800">
+                                            {r.plan} &bull; R
+                                            {r.amountZar.toFixed(2)}
+                                          </span>
+                                          <span
+                                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                              r.status === "pending"
+                                                ? "bg-amber-100 text-amber-800"
+                                                : r.status === "approved"
+                                                  ? "bg-emerald-100 text-[#065f46]"
+                                                  : "bg-rose-100 text-rose-700"
+                                            }`}
+                                          >
+                                            {r.status}
+                                          </span>
+                                          <span className="text-[11px] text-slate-500">
+                                            {formatDisplayDate(
+                                              r.createdAt.slice(0, 10)
+                                            )}
+                                          </span>
+                                        </div>
+                                        <p className="font-mono text-[11px] text-slate-600">
+                                          System Ref:{" "}
+                                          <strong>{r.referenceCode}</strong>{" "}
+                                          &bull; Bank Proof:{" "}
+                                          <strong>{r.bankProofRef}</strong>
+                                        </p>
+                                      </div>
+                                      {r.status === "pending" && (
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            disabled={adminBusyId === r.id}
+                                            onClick={() =>
+                                              handleAdminRequestAction(
+                                                r.id,
+                                                "approve"
+                                              )
+                                            }
+                                            className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white hover:bg-[#047857] disabled:opacity-60"
+                                          >
+                                            Approve &amp; Activate
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={adminBusyId === r.id}
+                                            onClick={() =>
+                                              handleAdminRequestAction(
+                                                r.id,
+                                                "reject"
+                                              )
+                                            }
+                                            className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                          >
+                                            Reject
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
@@ -3837,7 +3982,8 @@ export default function DashboardPage() {
                                     <th className="py-2 pr-3">User / Business</th>
                                     <th className="py-2 pr-3">Plan Status</th>
                                     <th className="py-2 pr-3">Docs</th>
-                                    <th className="py-2">Period End</th>
+                                    <th className="py-2 pr-3">Period End</th>
+                                    <th className="py-2">Admin Actions</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -3845,7 +3991,9 @@ export default function DashboardPage() {
                                     <tr key={u.userId}>
                                       <td className="py-2.5 pr-3">
                                         <p className="font-semibold text-slate-900">
-                                          {u.businessName || u.userEmail || u.userId}
+                                          {u.businessName ||
+                                            u.userEmail ||
+                                            u.userId}
                                         </p>
                                         {u.userEmail && (
                                           <p className="text-[11px] text-slate-500">
@@ -3856,17 +4004,22 @@ export default function DashboardPage() {
                                       <td className="py-2.5 pr-3">
                                         <span
                                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                                            u.effectiveBadge === "PRO" ||
-                                            u.effectiveBadge === "STANDARD"
-                                              ? "bg-emerald-100 text-[#065f46]"
-                                              : u.effectiveBadge === "PRO TRIAL"
-                                                ? "bg-sky-100 text-[#0284c7]"
-                                                : u.effectiveBadge === "EXPIRED"
-                                                  ? "bg-amber-100 text-amber-800"
+                                            u.effectiveBadge === "OWNER"
+                                              ? "bg-[#0b1120] text-white"
+                                              : u.effectiveBadge === "PRO" ||
+                                                  u.effectiveBadge ===
+                                                    "STANDARD"
+                                                ? "bg-emerald-100 text-[#065f46]"
+                                                : u.effectiveBadge ===
+                                                    "PRO TRIAL"
+                                                  ? "bg-sky-100 text-[#0284c7]"
                                                   : u.effectiveBadge ===
-                                                      "CANCELED"
-                                                    ? "bg-rose-100 text-rose-700"
-                                                    : "bg-slate-100 text-slate-600"
+                                                      "EXPIRED"
+                                                    ? "bg-amber-100 text-amber-800"
+                                                    : u.effectiveBadge ===
+                                                        "CANCELED"
+                                                      ? "bg-rose-100 text-rose-700"
+                                                      : "bg-slate-100 text-slate-600"
                                           }`}
                                         >
                                           {u.effectiveBadge}
@@ -3875,12 +4028,73 @@ export default function DashboardPage() {
                                       <td className="py-2.5 pr-3 font-mono text-slate-700">
                                         {u.invoiceCount}
                                       </td>
-                                      <td className="py-2.5 text-slate-500">
-                                        {u.currentPeriodEnd
-                                          ? formatDisplayDate(
-                                              u.currentPeriodEnd.slice(0, 10)
-                                            )
-                                          : "—"}
+                                      <td className="py-2.5 pr-3 text-slate-500">
+                                        {u.isOwner
+                                          ? "Unlimited"
+                                          : u.currentPeriodEnd
+                                            ? formatDisplayDate(
+                                                u.currentPeriodEnd.slice(0, 10)
+                                              )
+                                            : "—"}
+                                      </td>
+                                      <td className="py-2.5">
+                                        {u.isOwner ? (
+                                          <span className="text-[11px] text-slate-400">
+                                            Platform Owner
+                                          </span>
+                                        ) : (
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              disabled={adminBusyId === u.userId}
+                                              onClick={() =>
+                                                handleAdminUserAction(
+                                                  u.userId,
+                                                  u.userEmail,
+                                                  "grant_pro"
+                                                )
+                                              }
+                                              className="rounded-lg bg-[#065f46] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#047857] disabled:opacity-60"
+                                            >
+                                              Grant Pro (30d)
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={adminBusyId === u.userId}
+                                              onClick={() =>
+                                                handleAdminUserAction(
+                                                  u.userId,
+                                                  u.userEmail,
+                                                  "grant_standard"
+                                                )
+                                              }
+                                              className="rounded-lg bg-[#0284c7] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0369a1] disabled:opacity-60"
+                                            >
+                                              Grant Std (30d)
+                                            </button>
+                                            {(u.effectiveBadge === "PRO" ||
+                                              u.effectiveBadge === "STANDARD" ||
+                                              u.effectiveBadge ===
+                                                "PRO TRIAL") && (
+                                              <button
+                                                type="button"
+                                                disabled={
+                                                  adminBusyId === u.userId
+                                                }
+                                                onClick={() =>
+                                                  handleAdminUserAction(
+                                                    u.userId,
+                                                    u.userEmail,
+                                                    "revoke"
+                                                  )
+                                                }
+                                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                              >
+                                                Revoke
+                                              </button>
+                                            )}
+                                          </div>
+                                        )}
                                       </td>
                                     </tr>
                                   ))}

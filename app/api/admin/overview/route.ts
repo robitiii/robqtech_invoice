@@ -58,6 +58,9 @@ export async function GET() {
 
   const nowMs = Date.now();
   const users = userRows.map((r) => {
+    const uid = String(r.user_id);
+    const userEmail = String(r.user_email || "");
+    const isOwner = uid === gate.userId || isAdminEmail(userEmail);
     const rawPlan = String(r.plan || "FREE").toUpperCase();
     const rawStatus = String(r.status || "none");
     const periodEnd = r.current_period_end
@@ -66,7 +69,9 @@ export async function GET() {
     const endMs = periodEnd ? new Date(periodEnd).getTime() : null;
 
     let effectiveBadge = "FREE";
-    if (rawStatus === "canceled") {
+    if (isOwner) {
+      effectiveBadge = "OWNER";
+    } else if (rawStatus === "canceled") {
       effectiveBadge = "CANCELED";
     } else if (rawStatus === "trialing") {
       if (endMs && endMs > nowMs) {
@@ -83,13 +88,14 @@ export async function GET() {
     }
 
     return {
-      userId: String(r.user_id),
-      userEmail: String(r.user_email || ""),
+      userId: uid,
+      userEmail,
       businessName: String(r.business_name || ""),
-      plan: rawPlan,
-      status: rawStatus,
+      plan: isOwner ? "PRO" : rawPlan,
+      status: isOwner ? "active" : rawStatus,
       effectiveBadge,
-      currentPeriodEnd: periodEnd,
+      isOwner,
+      currentPeriodEnd: isOwner ? null : periodEnd,
       invoiceCount: Number(r.invoice_count ?? 0),
       updatedAt: r.updated_at
         ? new Date(String(r.updated_at)).toISOString()
@@ -119,16 +125,32 @@ export async function GET() {
       : null,
   }));
 
+  const customers = users.filter((u) => !u.isOwner);
+  const activeProCount = customers.filter(
+    (u) => u.effectiveBadge === "PRO"
+  ).length;
+  const activeStandardCount = customers.filter(
+    (u) => u.effectiveBadge === "STANDARD"
+  ).length;
+
   const stats = {
-    totalUsers: users.length,
-    activePaid: users.filter(
-      (u) => u.effectiveBadge === "PRO" || u.effectiveBadge === "STANDARD"
-    ).length,
-    activeTrials: users.filter((u) => u.effectiveBadge === "PRO TRIAL").length,
-    expiredOrCanceled: users.filter(
+    totalUsers: customers.length,
+    activePaid: activeProCount + activeStandardCount,
+    activeTrials: customers.filter((u) => u.effectiveBadge === "PRO TRIAL")
+      .length,
+    expiredOrCanceled: customers.filter(
       (u) => u.effectiveBadge === "EXPIRED" || u.effectiveBadge === "CANCELED"
     ).length,
     pendingRequests: requests.filter((r) => r.status === "pending").length,
+    estimatedMrrZar: Number(
+      (activeProCount * 89.99 + activeStandardCount * 29.99).toFixed(2)
+    ),
+    collectedPayShapZar: Number(
+      requests
+        .filter((r) => r.status === "approved")
+        .reduce((sum, r) => sum + r.amountZar, 0)
+        .toFixed(2)
+    ),
   };
 
   return NextResponse.json({ stats, users, requests }, { status: 200 });
@@ -140,10 +162,129 @@ export async function POST(req: NextRequest) {
 
   const body = (await req.json().catch(() => ({}))) as {
     requestId?: string;
-    action?: "approve" | "reject";
+    targetUserId?: string;
+    targetEmail?: string;
+    action?: "approve" | "reject" | "grant_pro" | "grant_standard" | "revoke";
   };
   const requestId = String(body.requestId ?? "").trim();
+  const targetUserId = String(body.targetUserId ?? "").trim();
+  const targetEmail = String(body.targetEmail ?? "").trim();
   const action = body.action;
+
+  await ensureSchema();
+  const sql = getSql();
+  const resendKey = process.env.RESEND_API_KEY;
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL || "RobQTech Billing <onboarding@resend.dev>";
+
+  // Direct Admin user grant / revoke actions (tracked in payment ledger)
+  if (
+    action === "grant_pro" ||
+    action === "grant_standard" ||
+    action === "revoke"
+  ) {
+    if (!targetUserId) {
+      return NextResponse.json(
+        { error: "Missing targetUserId" },
+        { status: 400 }
+      );
+    }
+
+    if (action === "revoke") {
+      await sql`
+        INSERT INTO subscriptions (user_id, plan, status, current_period_end, user_email, updated_at)
+        VALUES (${targetUserId}, 'FREE', 'canceled', NULL, ${targetEmail || null}, NOW())
+        ON CONFLICT (user_id)
+        DO UPDATE SET
+          plan = 'FREE',
+          status = 'canceled',
+          current_period_end = NULL,
+          updated_at = NOW()
+      `;
+      return NextResponse.json({ ok: true, status: "revoked" }, { status: 200 });
+    }
+
+    const plan = action === "grant_standard" ? "STANDARD" : "PRO";
+    const amountNum = plan === "STANDARD" ? 29.99 : 89.99;
+    const periodEnd = new Date(Date.now() + 30 * 86400000).toISOString();
+
+    await sql`
+      INSERT INTO subscriptions (user_id, plan, status, current_period_end, user_email, updated_at)
+      VALUES (${targetUserId}, ${plan}, 'active', ${periodEnd}::timestamptz, ${targetEmail || null}, NOW())
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        plan = EXCLUDED.plan,
+        status = 'active',
+        current_period_end = EXCLUDED.current_period_end,
+        user_email = COALESCE(EXCLUDED.user_email, subscriptions.user_email),
+        updated_at = NOW()
+    `;
+
+    await sql`
+      INSERT INTO eft_upgrade_requests (
+        id, user_id, user_email, plan, amount_zar, reference_code, bank_proof_ref, status, reviewed_at
+      )
+      VALUES (
+        ${crypto.randomUUID()},
+        ${targetUserId},
+        ${targetEmail || targetUserId},
+        ${plan},
+        ${amountNum},
+        'ADMIN-GRANT',
+        'Direct Admin / WhatsApp POP Activation',
+        'approved',
+        NOW()
+      )
+    `;
+
+    await sql`
+      INSERT INTO notifications (id, user_id, title, message, type)
+      VALUES (
+        ${crypto.randomUUID()},
+        ${targetUserId},
+        ${`${plan} Plan Activated`},
+        ${`Your ${plan} plan has been activated by RobQTech Admin for 30 days.`},
+        'payment'
+      )
+    `.catch(() => {});
+
+    if (resendKey && targetEmail.includes("@")) {
+      const validUntilFormatted = new Date(periodEnd).toLocaleDateString(
+        "en-ZA",
+        { day: "numeric", month: "short", year: "numeric" }
+      );
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [targetEmail],
+          subject: `Your RobQTech Billing ${plan} Plan is Active!`,
+          html: `
+            <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
+              <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+                <div style="height:6px;background:#065f46;"></div>
+                <div style="padding:24px;">
+                  <h1 style="margin:0 0 12px;font-size:20px;color:#065f46;">${plan} Plan Activated!</h1>
+                  <p style="margin:0 0 12px;font-size:14px;color:#334155;">
+                    Your <strong>${plan}</strong> plan has been activated by RobQTech Admin and is valid until <strong>${validUntilFormatted}</strong>.
+                  </p>
+                  <a href="${req.nextUrl.origin}/dashboard" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
+                    Open Dashboard
+                  </a>
+                </div>
+              </div>
+            </div>
+          `,
+        }),
+      }).catch(() => {});
+    }
+
+    return NextResponse.json({ ok: true, status: "granted", plan }, { status: 200 });
+  }
 
   if (!requestId || (action !== "approve" && action !== "reject")) {
     return NextResponse.json(
@@ -151,9 +292,6 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-
-  await ensureSchema();
-  const sql = getSql();
 
   const rows = await sql`
     SELECT id, user_id, user_email, plan, reference_code, status
@@ -172,10 +310,6 @@ export async function POST(req: NextRequest) {
   const plan =
     String(reqRow.plan).toUpperCase() === "STANDARD" ? "STANDARD" : "PRO";
   const referenceCode = String(reqRow.reference_code);
-
-  const resendKey = process.env.RESEND_API_KEY;
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL || "RobQTech Billing <onboarding@resend.dev>";
 
   if (action === "approve") {
     const periodEnd = new Date(Date.now() + 30 * 86400000).toISOString();
