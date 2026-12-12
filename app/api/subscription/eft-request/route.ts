@@ -8,10 +8,19 @@ function signActivationToken(payload: string): string {
   return crypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 
-function makeReferenceCode(userId: string, plan: "STANDARD" | "PRO"): string {
+function makePerBillingReferenceCode(
+  userId: string,
+  plan: "STANDARD" | "PRO"
+): string {
   const prefix = plan === "STANDARD" ? "STD" : "PRO";
-  const suffix = userId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
-  return `ROQ-${prefix}-${suffix || "USER01"}`;
+  const userSuffix =
+    userId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase() || "USER01";
+  const txnSuffix = crypto
+    .randomBytes(2)
+    .toString("hex")
+    .slice(0, 3)
+    .toUpperCase();
+  return `ROQ-${prefix}-${userSuffix}-${txnSuffix}`;
 }
 
 export async function GET(req: NextRequest) {
@@ -23,31 +32,59 @@ export async function GET(req: NextRequest) {
   const rawPlan = (req.nextUrl.searchParams.get("plan") ?? "").toUpperCase();
   const plan: "STANDARD" | "PRO" =
     rawPlan === "STANDARD" ? "STANDARD" : "PRO";
-  const referenceCode = makeReferenceCode(userId, plan);
 
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, plan, amount_zar, reference_code, bank_proof_ref, status, created_at
+    SELECT id, plan, amount_zar, reference_code, bank_proof_ref, status, rejection_reason, created_at, reviewed_at
     FROM eft_upgrade_requests
-    WHERE user_id = ${userId} AND status = 'pending'
+    WHERE user_id = ${userId}
     ORDER BY created_at DESC
-    LIMIT 1
+    LIMIT 5
   `;
 
-  const pendingRequest = rows[0]
+  const pendingRow = rows.find((r) => String(r.status) === "pending") ?? null;
+  const latestRow = rows[0] ?? null;
+
+  const pendingRequest = pendingRow
     ? {
-        id: String(rows[0].id),
-        plan: String(rows[0].plan),
-        amountZar: Number(rows[0].amount_zar),
-        referenceCode: String(rows[0].reference_code),
-        bankProofRef: String(rows[0].bank_proof_ref),
-        status: String(rows[0].status),
-        createdAt: new Date(String(rows[0].created_at)).toISOString(),
+        id: String(pendingRow.id),
+        plan: String(pendingRow.plan),
+        amountZar: Number(pendingRow.amount_zar),
+        referenceCode: String(pendingRow.reference_code),
+        bankProofRef: String(pendingRow.bank_proof_ref),
+        status: String(pendingRow.status),
+        createdAt: new Date(String(pendingRow.created_at)).toISOString(),
       }
     : null;
 
-  return NextResponse.json({ referenceCode, pendingRequest }, { status: 200 });
+  const latestRejectedRequest =
+    !pendingRequest && latestRow && String(latestRow.status) === "rejected"
+      ? {
+          id: String(latestRow.id),
+          plan: String(latestRow.plan),
+          amountZar: Number(latestRow.amount_zar),
+          referenceCode: String(latestRow.reference_code),
+          bankProofRef: String(latestRow.bank_proof_ref),
+          status: "rejected",
+          rejectionReason: latestRow.rejection_reason
+            ? String(latestRow.rejection_reason)
+            : null,
+          reviewedAt: latestRow.reviewed_at
+            ? new Date(String(latestRow.reviewed_at)).toISOString()
+            : null,
+        }
+      : null;
+
+  const referenceCode =
+    pendingRequest && pendingRequest.plan === plan
+      ? pendingRequest.referenceCode
+      : makePerBillingReferenceCode(userId, plan);
+
+  return NextResponse.json(
+    { referenceCode, pendingRequest, latestRejectedRequest },
+    { status: 200 }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -59,6 +96,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     plan?: string;
     reference?: string;
+    referenceCode?: string;
     bankProofRef?: string;
   };
   const plan: "STANDARD" | "PRO" =
@@ -79,7 +117,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const referenceCode = makeReferenceCode(userId, plan);
+  const candidateCode = String(body.referenceCode ?? "")
+    .trim()
+    .toUpperCase();
+  const referenceCode = candidateCode.startsWith("ROQ-")
+    ? candidateCode
+    : makePerBillingReferenceCode(userId, plan);
 
   const user = await currentUser();
   const userEmail =

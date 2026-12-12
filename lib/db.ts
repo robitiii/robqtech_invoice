@@ -155,9 +155,15 @@ export async function ensureSchema(): Promise<void> {
       reference_code TEXT NOT NULL,
       bank_proof_ref TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending',
+      rejection_reason TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       reviewed_at TIMESTAMPTZ
     )
+  `;
+
+  await sql`
+    ALTER TABLE eft_upgrade_requests
+    ADD COLUMN IF NOT EXISTS rejection_reason TEXT
   `;
 
   schemaInitialized = true;

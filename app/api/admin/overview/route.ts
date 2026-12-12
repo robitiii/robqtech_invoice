@@ -45,8 +45,8 @@ export async function GET() {
       COALESCE(s.plan, 'FREE') AS plan,
       COALESCE(s.status, 'none') AS status,
       s.current_period_end,
-      COALESCE(NULLIF(s.user_email, ''), bp.email, '') AS user_email,
-      COALESCE(bp.business_name, '') AS business_name,
+      COALESCE(NULLIF(s.user_email, ''), bp.profile_json->>'email', '') AS user_email,
+      COALESCE(bp.profile_json->>'name', '') AS business_name,
       COALESCE(ic.invoice_count, 0) AS invoice_count,
       s.updated_at
     FROM all_users u
@@ -104,7 +104,7 @@ export async function GET() {
   });
 
   const requestRows = await sql`
-    SELECT id, user_id, user_email, plan, amount_zar, reference_code, bank_proof_ref, status, created_at, reviewed_at
+    SELECT id, user_id, user_email, plan, amount_zar, reference_code, bank_proof_ref, status, rejection_reason, created_at, reviewed_at
     FROM eft_upgrade_requests
     ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
     LIMIT 100
@@ -119,6 +119,7 @@ export async function GET() {
     referenceCode: String(r.reference_code),
     bankProofRef: String(r.bank_proof_ref),
     status: String(r.status),
+    rejectionReason: r.rejection_reason ? String(r.rejection_reason) : null,
     createdAt: new Date(String(r.created_at)).toISOString(),
     reviewedAt: r.reviewed_at
       ? new Date(String(r.reviewed_at)).toISOString()
@@ -164,11 +165,13 @@ export async function POST(req: NextRequest) {
     requestId?: string;
     targetUserId?: string;
     targetEmail?: string;
+    reason?: string;
     action?: "approve" | "reject" | "grant_pro" | "grant_standard" | "revoke";
   };
   const requestId = String(body.requestId ?? "").trim();
   const targetUserId = String(body.targetUserId ?? "").trim();
   const targetEmail = String(body.targetEmail ?? "").trim();
+  const reason = String(body.reason ?? "").trim();
   const action = body.action;
 
   await ensureSchema();
@@ -238,13 +241,12 @@ export async function POST(req: NextRequest) {
     `;
 
     await sql`
-      INSERT INTO notifications (id, user_id, title, message, type)
+      INSERT INTO notifications (id, user_id, title, body)
       VALUES (
         ${crypto.randomUUID()},
         ${targetUserId},
         ${`${plan} Plan Activated`},
-        ${`Your ${plan} plan has been activated by RobQTech Admin for 30 days.`},
-        'payment'
+        ${`Your ${plan} plan has been activated by RobQTech Admin for 30 days.`}
       )
     `.catch(() => {});
 
@@ -333,13 +335,12 @@ export async function POST(req: NextRequest) {
     `;
 
     await sql`
-      INSERT INTO notifications (id, user_id, title, message, type)
+      INSERT INTO notifications (id, user_id, title, body)
       VALUES (
         ${crypto.randomUUID()},
         ${uid},
         ${`${plan} Plan Activated`},
-        ${`Payment verified! Your ${plan} plan is now active for 30 days.`},
-        'payment'
+        ${`Payment verified! Your ${plan} plan is now active for 30 days.`}
       )
     `.catch(() => {});
 
@@ -382,20 +383,23 @@ export async function POST(req: NextRequest) {
   }
 
   // Reject action
+  const rejectionNote =
+    reason ||
+    "We could not match your PayShap / Instant EFT deposit in our FNB statement yet.";
+
   await sql`
     UPDATE eft_upgrade_requests
-    SET status = 'rejected', reviewed_at = NOW()
+    SET status = 'rejected', rejection_reason = ${rejectionNote}, reviewed_at = NOW()
     WHERE id = ${requestId}
   `;
 
   await sql`
-    INSERT INTO notifications (id, user_id, title, message, type)
+    INSERT INTO notifications (id, user_id, title, body)
     VALUES (
       ${crypto.randomUUID()},
       ${uid},
       'PayShap Payment Not Verified',
-      ${`We could not verify payment for reference ${referenceCode}. Please WhatsApp or call +27 79 174 0427 with your proof of payment.`},
-      'system'
+      ${`Ref ${referenceCode}: ${rejectionNote} Please WhatsApp or call +27 79 174 0427 with your proof of payment.`}
     )
   `.catch(() => {});
 
@@ -417,7 +421,13 @@ export async function POST(req: NextRequest) {
               <div style="padding:24px;">
                 <h1 style="margin:0 0 12px;font-size:20px;color:#991b1b;">Payment Could Not Be Verified</h1>
                 <p style="margin:0 0 12px;font-size:14px;color:#334155;">
-                  We could not match your PayShap / Instant EFT submission for reference <strong>${referenceCode}</strong>. Please send your proof of payment on WhatsApp or call <strong>+27 79 174 0427</strong> so we can activate your account immediately.
+                  Regarding your PayShap / Instant EFT submission for reference <strong>${referenceCode}</strong>:
+                </p>
+                <div style="margin:12px 0;padding:12px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:13px;color:#991b1b;">
+                  <strong>Admin Note:</strong> ${rejectionNote}
+                </div>
+                <p style="margin:12px 0 0;font-size:13px;color:#475569;">
+                  Please send your proof of payment on WhatsApp or call <strong>+27 79 174 0427</strong>, or re-submit your reference in Account &amp; Plan.
                 </p>
               </div>
             </div>

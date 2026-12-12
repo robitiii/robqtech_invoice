@@ -3,15 +3,18 @@
 import React, { Suspense, useState } from "react";
 import { Show, SignInButton } from "@clerk/nextjs";
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
   Cloud,
+  Copy,
   CreditCard,
   Crown,
   FileText,
   Loader2,
   Lock,
+  MessageCircle,
   ShieldCheck,
   Sparkles,
   X,
@@ -114,6 +117,19 @@ export function ProModal({
   );
   const [loadingTrial, setLoadingTrial] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [payshapPlan, setPayshapPlan] = useState<"STANDARD" | "PRO" | null>(
+    null
+  );
+  const [payshapCode, setPayshapCode] = useState("");
+  const [payshapInputRef, setPayshapInputRef] = useState("");
+  const [payshapSubmitting, setPayshapSubmitting] = useState(false);
+  const [payshapPending, setPayshapPending] = useState<{
+    plan: string;
+    amountZar: number;
+    referenceCode: string;
+    bankProofRef: string;
+  } | null>(null);
+  const [payshapCopied, setPayshapCopied] = useState(false);
 
   if (!isOpen) return null;
 
@@ -167,6 +183,12 @@ export function ProModal({
         fields?: Record<string, string>;
         message?: string;
       };
+      if (res.status === 401) {
+        setFeedback(
+          "Sign in first using the button below to upgrade your account."
+        );
+        return;
+      }
       if (data.mode === "payfast" && data.processUrl && data.fields) {
         const form = document.createElement("form");
         form.method = "POST";
@@ -182,14 +204,81 @@ export function ProModal({
         form.submit();
         return;
       }
+      if (data.mode === "payshap" || data.mode === "stub") {
+        const refRes = await fetch(
+          `/api/subscription/eft-request?plan=${targetPlan}`
+        );
+        if (refRes.ok) {
+          const refData = (await refRes.json()) as {
+            referenceCode?: string;
+            pendingRequest?: {
+              plan: string;
+              amountZar: number;
+              referenceCode: string;
+              bankProofRef: string;
+            } | null;
+          };
+          const code = refData.referenceCode ?? "";
+          setPayshapCode(code);
+          setPayshapInputRef(code);
+          setPayshapPending(refData.pendingRequest ?? null);
+        }
+        setPayshapPlan(targetPlan);
+        return;
+      }
       setFeedback(
         data.message ??
-          `Selected ${targetPlan} (R${amountZar}/mo). Use PayShap in Account & Plan for instant activation.`
+          `Selected ${targetPlan} (R${amountZar}/mo). Complete PayShap payment to activate.`
       );
     } catch {
       setFeedback("Unable to reach checkout endpoint. Please try again.");
     } finally {
       setLoadingPlan(null);
+    }
+  }
+
+  async function handleSubmitPayshap(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payshapPlan) return;
+    const trimmed = payshapInputRef.trim();
+    if (!trimmed) {
+      setFeedback(
+        "Please enter your bank or PayShap payment reference before submitting."
+      );
+      return;
+    }
+    setPayshapSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/subscription/eft-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: payshapPlan,
+          referenceCode: payshapCode,
+          bankProofRef: trimmed,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        request?: {
+          plan: string;
+          amountZar: number;
+          referenceCode: string;
+          bankProofRef: string;
+        };
+      };
+      if (!res.ok || !data.ok || !data.request) {
+        setFeedback(
+          data.error ??
+            "Unable to submit payment confirmation. Please WhatsApp or call +27 79 174 0427."
+        );
+        return;
+      }
+      setPayshapPending(data.request);
+    } finally {
+      setPayshapSubmitting(false);
     }
   }
 
@@ -225,8 +314,149 @@ export function ProModal({
           <p className="mt-1 text-sm text-slate-600">{copy.subtitle}</p>
         </div>
 
-        {/* 3-Tier Plan Comparison */}
-        <div className="grid gap-5 p-6 md:grid-cols-3">
+        {/* 3-Tier Plan Comparison or Embedded PayShap Checkout */}
+        {payshapPlan ? (
+          <div className="p-6 space-y-4">
+            <button
+              type="button"
+              onClick={() => {
+                setPayshapPlan(null);
+                setFeedback(null);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to Plans</span>
+            </button>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Pay via PayShap / Instant EFT — {payshapPlan}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Send{" "}
+                    <strong>
+                      {payshapPlan === "STANDARD" ? "R29.99" : "R89.99"}
+                    </strong>{" "}
+                    using your banking app, then click confirm below for
+                    activation.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#3b82f6] px-3 py-1 text-xs font-bold text-white">
+                  {payshapPlan === "STANDARD" ? "R29.99/mo" : "R89.99/mo"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+                <div>
+                  <p className="text-[11px] text-slate-500">PayShap Account</p>
+                  <p className="font-bold text-slate-900">RobQTech Solutions</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">PayShap ID</p>
+                  <p className="font-mono font-bold text-slate-900">
+                    0746543765@fnb
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Amount Due</p>
+                  <p className="font-bold text-[#065f46]">
+                    {payshapPlan === "STANDARD" ? "R29.99" : "R89.99"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">
+                    Unique Payment Reference
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-[#1d4ed8]">
+                      {payshapCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(payshapCode);
+                        setPayshapCopied(true);
+                        setTimeout(() => setPayshapCopied(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <Copy className="h-3 w-3" />
+                      <span>{payshapCopied ? "Copied!" : "Copy"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {payshapPending ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold">
+                      Payment Pending Verification ({payshapPending.plan}{" "}
+                      &bull; R{payshapPending.amountZar.toFixed(2)})
+                    </span>
+                    <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                      Pending Review
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-900">
+                    Reference: <strong>{payshapPending.referenceCode}</strong>{" "}
+                    &bull; Submitted Proof:{" "}
+                    <strong>{payshapPending.bankProofRef}</strong>
+                  </p>
+                  <p className="text-[11px] text-amber-900">
+                    For immediate activation if email takes time, WhatsApp your
+                    POP or call{" "}
+                    <a
+                      href={`https://wa.me/27791740427?text=${encodeURIComponent(
+                        `Hi RobQTech, please verify my PayShap payment for ${payshapPending.plan}. System Ref: ${payshapPending.referenceCode}, Bank Ref: ${payshapPending.bankProofRef}.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#065f46] underline"
+                    >
+                      <MessageCircle className="h-3 w-3" />
+                      +27 79 174 0427 &rarr;
+                    </a>
+                  </p>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSubmitPayshap}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    placeholder="Payment reference used *"
+                    value={payshapInputRef}
+                    onChange={(e) => setPayshapInputRef(e.target.value)}
+                    className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-xs font-semibold text-slate-900 focus:border-[#3b82f6] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={payshapSubmitting}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#047857] disabled:opacity-60"
+                  >
+                    {payshapSubmitting && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    <span>
+                      {payshapSubmitting
+                        ? "Submitting..."
+                        : `I've Paid (${
+                            payshapPlan === "STANDARD" ? "R29.99" : "R89.99"
+                          }) — Activate`}
+                    </span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-5 p-6 md:grid-cols-3">
           {/* Tier 1: Free */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
             <div>
@@ -398,7 +628,8 @@ export function ProModal({
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        )}
 
         {/* Feedback Banner */}
         {feedback && (

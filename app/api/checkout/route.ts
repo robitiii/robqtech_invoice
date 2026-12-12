@@ -29,10 +29,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: true,
-          mode: "stub",
+          mode: "payshap",
           plan: targetPlan,
           amountZar,
-          message: `PayFast ${targetPlan} (R${amountZar}/mo) checkout is wired and ready. Add PAYFAST_MERCHANT_ID, PAYFAST_MERCHANT_KEY, and PAYFAST_PASSPHRASE to Vercel Environment Variables once your 2FA is recovered.`,
         },
         { status: 200 }
       );

@@ -126,9 +126,20 @@ interface AdminOverviewData {
     referenceCode: string;
     bankProofRef: string;
     status: string;
+    rejectionReason?: string | null;
     createdAt: string;
     reviewedAt: string | null;
   }[];
+}
+
+interface EftRejectedRequest {
+  id: string;
+  plan: string;
+  amountZar: number;
+  referenceCode: string;
+  bankProofRef: string;
+  status: string;
+  rejectionReason?: string | null;
 }
 
 interface DashboardInvoice {
@@ -245,9 +256,13 @@ export default function DashboardPage() {
   const [eftReferenceCode, setEftReferenceCode] = useState("");
   const [eftPendingRequest, setEftPendingRequest] =
     useState<EftPendingRequest | null>(null);
+  const [eftRejectedRequest, setEftRejectedRequest] =
+    useState<EftRejectedRequest | null>(null);
   const [adminData, setAdminData] = useState<AdminOverviewData | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminBusyId, setAdminBusyId] = useState<string | null>(null);
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [ledgerFilter, setLedgerFilter] = useState<
     "all" | "pending" | "approved" | "rejected"
   >("all");
@@ -350,13 +365,17 @@ export default function DashboardPage() {
             d: {
               referenceCode?: string;
               pendingRequest?: EftPendingRequest | null;
+              latestRejectedRequest?: EftRejectedRequest | null;
             } | null
           ) => {
             if (d?.referenceCode) {
               setEftReferenceCode(d.referenceCode);
               setEftRef(d.referenceCode);
             }
-            if (d) setEftPendingRequest(d.pendingRequest ?? null);
+            if (d) {
+              setEftPendingRequest(d.pendingRequest ?? null);
+              setEftRejectedRequest(d.latestRejectedRequest ?? null);
+            }
           }
         )
         .catch(() => {});
@@ -400,18 +419,22 @@ export default function DashboardPage() {
     fetch(`/api/subscription/eft-request?plan=${eftPlan}`)
       .then((r) => (r.ok ? r.json() : null))
       .then(
-        (
-          d: {
-            referenceCode?: string;
-            pendingRequest?: EftPendingRequest | null;
-          } | null
-        ) => {
-          if (d?.referenceCode) {
-            setEftReferenceCode(d.referenceCode);
-            setEftRef(d.referenceCode);
+          (
+            d: {
+              referenceCode?: string;
+              pendingRequest?: EftPendingRequest | null;
+              latestRejectedRequest?: EftRejectedRequest | null;
+            } | null
+          ) => {
+            if (d?.referenceCode) {
+              setEftReferenceCode(d.referenceCode);
+              setEftRef(d.referenceCode);
+            }
+            if (d) {
+              setEftPendingRequest(d.pendingRequest ?? null);
+              setEftRejectedRequest(d.latestRejectedRequest ?? null);
+            }
           }
-          if (d) setEftPendingRequest(d.pendingRequest ?? null);
-        }
       )
       .catch(() => {});
   }, [isSignedIn, eftPlan]);
@@ -498,7 +521,11 @@ export default function DashboardPage() {
       const res = await fetch("/api/subscription/eft-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: eftPlan, bankProofRef: trimmedProof }),
+        body: JSON.stringify({
+          plan: eftPlan,
+          referenceCode: eftReferenceCode,
+          bankProofRef: trimmedProof,
+        }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -513,6 +540,7 @@ export default function DashboardPage() {
         return;
       }
       setEftPendingRequest(data.request);
+      setEftRejectedRequest(null);
       setEftSentMsg(
         `Request submitted for ${data.request.plan} (Ref: ${data.request.referenceCode}). We'll verify your PayShap deposit and activate your plan shortly.`
       );
@@ -525,23 +553,28 @@ export default function DashboardPage() {
 
   async function handleAdminRequestAction(
     requestId: string,
-    action: "approve" | "reject"
+    action: "approve" | "reject",
+    reason?: string
   ) {
     setAdminBusyId(requestId);
     try {
       const res = await fetch("/api/admin/overview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId, action }),
+        body: JSON.stringify({ requestId, action, reason }),
       });
       if (!res.ok) {
         showToast("Admin action failed.");
         return;
       }
+      if (action === "reject") {
+        setRejectTargetId(null);
+        setRejectReason("");
+      }
       showToast(
         action === "approve"
           ? "Plan approved & activated for 30 days!"
-          : "Request marked as rejected."
+          : "Request rejected & customer notified."
       );
       await loadData();
     } finally {
@@ -3628,6 +3661,35 @@ export default function DashboardPage() {
                           </p>
                         )}
 
+                        {!eftPendingRequest && eftRejectedRequest && (
+                          <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-rose-950 space-y-1.5">
+                            <p className="font-bold text-rose-800">
+                              Previous Payment Could Not Be Verified (
+                              {eftRejectedRequest.referenceCode})
+                            </p>
+                            {eftRejectedRequest.rejectionReason && (
+                              <p className="text-[11px] text-rose-900">
+                                <strong>Admin Note:</strong>{" "}
+                                {eftRejectedRequest.rejectionReason}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-rose-800">
+                              Please WhatsApp your proof of payment or call{" "}
+                              <a
+                                href={`https://wa.me/27791740427?text=${encodeURIComponent(
+                                  `Hi RobQTech, my PayShap submission (${eftRejectedRequest.referenceCode}) was not verified. Here is my proof of payment.`
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold underline"
+                              >
+                                +27 79 174 0427
+                              </a>
+                              , or submit a new payment reference below.
+                            </p>
+                          </div>
+                        )}
+
                         {eftPendingRequest ? (
                           <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-950 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3952,35 +4014,109 @@ export default function DashboardPage() {
                                           &bull; Bank Proof:{" "}
                                           <strong>{r.bankProofRef}</strong>
                                         </p>
+                                        {r.status === "rejected" &&
+                                          r.rejectionReason && (
+                                            <p className="text-[11px] text-rose-700">
+                                              <strong>Rejection Note:</strong>{" "}
+                                              {r.rejectionReason}
+                                            </p>
+                                          )}
                                       </div>
                                       {r.status === "pending" && (
-                                        <div className="flex items-center gap-2">
-                                          <button
-                                            type="button"
-                                            disabled={adminBusyId === r.id}
-                                            onClick={() =>
-                                              handleAdminRequestAction(
-                                                r.id,
-                                                "approve"
-                                              )
-                                            }
-                                            className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white hover:bg-[#047857] disabled:opacity-60"
-                                          >
-                                            Approve &amp; Activate
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={adminBusyId === r.id}
-                                            onClick={() =>
-                                              handleAdminRequestAction(
-                                                r.id,
-                                                "reject"
-                                              )
-                                            }
-                                            className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-                                          >
-                                            Reject
-                                          </button>
+                                        <div className="flex flex-col items-end gap-2">
+                                          <div className="flex items-center gap-2">
+                                            <button
+                                              type="button"
+                                              disabled={adminBusyId === r.id}
+                                              onClick={() =>
+                                                handleAdminRequestAction(
+                                                  r.id,
+                                                  "approve"
+                                                )
+                                              }
+                                              className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white hover:bg-[#047857] disabled:opacity-60"
+                                            >
+                                              Approve &amp; Activate
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={adminBusyId === r.id}
+                                              onClick={() => {
+                                                setRejectTargetId(
+                                                  rejectTargetId === r.id
+                                                    ? null
+                                                    : r.id
+                                                );
+                                                setRejectReason("");
+                                              }}
+                                              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                            >
+                                              Reject
+                                            </button>
+                                          </div>
+                                          {rejectTargetId === r.id && (
+                                            <div className="w-full max-w-sm rounded-xl border border-rose-200 bg-white p-3 space-y-2 shadow-xs">
+                                              <p className="text-[11px] font-semibold text-slate-700">
+                                                Add rejection note (emailed &amp;
+                                                sent to notification bell):
+                                              </p>
+                                              <div className="flex flex-wrap gap-1">
+                                                {[
+                                                  "Payment not received in FNB",
+                                                  "Wrong amount paid",
+                                                  "Reference mismatch",
+                                                ].map((preset) => (
+                                                  <button
+                                                    key={preset}
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setRejectReason(preset)
+                                                    }
+                                                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                                                  >
+                                                    {preset}
+                                                  </button>
+                                                ))}
+                                              </div>
+                                              <input
+                                                type="text"
+                                                placeholder="Custom note for customer..."
+                                                value={rejectReason}
+                                                onChange={(e) =>
+                                                  setRejectReason(
+                                                    e.target.value
+                                                  )
+                                                }
+                                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-rose-400 focus:bg-white focus:outline-none"
+                                              />
+                                              <div className="flex justify-end gap-1.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setRejectTargetId(null);
+                                                    setRejectReason("");
+                                                  }}
+                                                  className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                                                >
+                                                  Cancel
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={adminBusyId === r.id}
+                                                  onClick={() =>
+                                                    handleAdminRequestAction(
+                                                      r.id,
+                                                      "reject",
+                                                      rejectReason
+                                                    )
+                                                  }
+                                                  className="rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                                                >
+                                                  Confirm Reject
+                                                </button>
+                                              </div>
+                                            </div>
+                                          )}
                                         </div>
                                       )}
                                     </div>

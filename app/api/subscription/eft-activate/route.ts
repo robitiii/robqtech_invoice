@@ -68,13 +68,12 @@ export async function GET(req: NextRequest) {
   }
 
   await sql`
-    INSERT INTO notifications (id, user_id, title, message, type)
+    INSERT INTO notifications (id, user_id, title, body)
     VALUES (
       ${crypto.randomUUID()},
       ${uid},
       ${`${plan} Plan Activated`},
-      ${`Payment verified! Your ${plan} plan is now active for 30 days.`},
-      'payment'
+      ${`Payment verified! Your ${plan} plan is now active for 30 days.`}
     )
   `.catch(() => {});
 
