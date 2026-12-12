@@ -23,6 +23,10 @@ export const localStorageAdapter: StorageAdapter = {
       const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
       if (!raw) return createBlankInvoice(todayISO());
       const parsed = JSON.parse(raw) as Partial<Invoice>;
+      if (parsed?.sender?.name === "Cape Craft Digital (Pty) Ltd") {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        return createBlankInvoice(todayISO());
+      }
       const fallback = createBlankInvoice(todayISO());
       return {
         ...fallback,
