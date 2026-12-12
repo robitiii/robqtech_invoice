@@ -55,6 +55,9 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
+  verification: {
+    google: "u_4C2_yYrRoFV12c-k5idNTlI6joyE0rDWSVwej4i5g",
+  },
   icons: {
     icon: "/robqtech-logo.jpg",
     shortcut: "/robqtech-logo.jpg",

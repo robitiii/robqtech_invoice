@@ -269,11 +269,30 @@ export default function WorkspacePage() {
 
   async function handleShareWhatsApp() {
     setSharingWhatsApp(true);
+    const isPro = entitlements?.plan === "PRO";
+    let hostedUrl: string | null = null;
     try {
-      const hostedUrl =
-        invoice.id && invoice.id !== "draft-default"
-          ? `${window.location.origin}/i/${invoice.id}`
-          : null;
+      if (isPro) {
+        let docId = invoice.id;
+        if (!docId || docId === "draft-default") {
+          const saveRes = await fetch("/api/invoices", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ invoice }),
+          });
+          if (saveRes.ok) {
+            const saved = (await saveRes.json()) as { id?: string };
+            if (saved.id) {
+              docId = saved.id;
+              setInvoice((prev) => ({ ...prev, id: saved.id! }));
+            }
+          }
+        }
+        if (docId && docId !== "draft-default") {
+          hostedUrl = `${window.location.origin}/i/${docId}`;
+        }
+      }
+
       const filename = buildPdfFilename(invoice);
       const pdfFile = await generateA4PdfFile(filename);
       const text = buildWhatsAppPlainText(invoice, hostedUrl);
@@ -299,10 +318,6 @@ export default function WorkspacePage() {
         `Downloaded ${filename} — attach it in the WhatsApp chat that just opened.`
       );
     } catch {
-      const hostedUrl =
-        invoice.id && invoice.id !== "draft-default"
-          ? `${window.location.origin}/i/${invoice.id}`
-          : null;
       window.open(
         buildWhatsAppShareUrl(invoice, hostedUrl),
         "_blank",

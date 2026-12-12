@@ -64,6 +64,10 @@ import {
   triggerPdfDownload,
 } from "@/lib/pdf-export";
 import {
+  buildWhatsAppPlainText,
+  buildWhatsAppShareUrl,
+} from "@/lib/smart-parse";
+import {
   AppNotification,
   BusinessProfile,
   CurrencyCode,
@@ -859,26 +863,30 @@ export function DashboardClient({
   }
 
   async function handleShareSelectedWhatsApp(inv: Invoice) {
-    const shareUrl = `${window.location.origin}/i/${inv.id}`;
+    const isPro = entitlements?.plan === "PRO";
+    const shareUrl = isPro ? `${window.location.origin}/i/${inv.id}` : null;
     const docLabel = inv.documentType === "QUOTE" ? "Quotation" : "Invoice";
-    const text = `Hi ${inv.client.name || "there"}, here is your ${docLabel} #${inv.documentNumber}: ${shareUrl}`;
+    const text = buildWhatsAppPlainText(inv, shareUrl);
     try {
-      if (navigator.share) {
-        const pdfFile = await generateA4PdfFile(buildPdfFilename(inv));
-        if (navigator.canShare?.({ files: [pdfFile] })) {
-          await navigator.share({
-            title: `${docLabel} #${inv.documentNumber}`,
-            text,
-            files: [pdfFile],
-          });
-          return;
-        }
+      const filename = buildPdfFilename(inv);
+      const pdfFile = await generateA4PdfFile(filename);
+      if (navigator.share && navigator.canShare?.({ files: [pdfFile] })) {
+        await navigator.share({
+          title: `${docLabel} #${inv.documentNumber}`,
+          text,
+          files: [pdfFile],
+        });
+        return;
       }
+      triggerPdfDownload(pdfFile);
+      showToast(
+        `Downloaded ${filename} — attach it in the WhatsApp chat that just opened.`
+      );
     } catch {
       // Fallback to wa.me link below
     }
     window.open(
-      `https://wa.me/?text=${encodeURIComponent(text)}`,
+      buildWhatsAppShareUrl(inv, shareUrl),
       "_blank",
       "noopener,noreferrer"
     );

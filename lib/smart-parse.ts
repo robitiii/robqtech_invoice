@@ -111,7 +111,11 @@ export function buildWhatsAppPlainText(
   ];
 
   if (hostedUrl) {
-    lines.push(`View & Pay online: ${hostedUrl}`);
+    lines.push(
+      invoice.documentType === "QUOTE"
+        ? `View & Approve Quote online: ${hostedUrl}`
+        : `View & Pay online: ${hostedUrl}`
+    );
   } else if (invoice.payNowEnabled && invoice.payNowUrl) {
     lines.push(`Pay online: ${invoice.payNowUrl}`);
   }
