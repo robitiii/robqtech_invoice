@@ -7,10 +7,12 @@ import {
   formatDisplayDate,
   getDocumentHeading,
 } from "@/lib/invoice-utils";
-import { DocumentStatus, Invoice } from "@/types/invoice";
+import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
+import { DocumentStatus, Invoice, UserEntitlements } from "@/types/invoice";
 
 interface InvoicePreviewProps {
   invoice: Invoice;
+  entitlements?: UserEntitlements | null;
 }
 
 const STATUS_STYLES: Record<
@@ -39,7 +41,14 @@ const STATUS_STYLES: Record<
   },
 };
 
-export function InvoicePreview({ invoice }: InvoicePreviewProps) {
+export function InvoicePreview({
+  invoice: rawInvoice,
+  entitlements,
+}: InvoicePreviewProps) {
+  const invoice =
+    entitlements !== undefined
+      ? applyEntitlementsToInvoice(rawInvoice, entitlements)
+      : rawInvoice;
   const totals = calculateInvoiceTotals(invoice);
   const heading = getDocumentHeading(invoice.documentType, invoice.vatRegistered);
   const statusStyle = STATUS_STYLES[invoice.status];

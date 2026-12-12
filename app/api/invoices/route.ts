@@ -6,6 +6,7 @@ import {
   getUserEntitlements,
 } from "@/lib/entitlements";
 import { calculateInvoiceTotals } from "@/lib/invoice-utils";
+import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import { Invoice, SavedInvoiceSummary } from "@/types/invoice";
 
 export async function GET() {
@@ -60,18 +61,7 @@ export async function POST(req: NextRequest) {
     const entitlements = await getUserEntitlements(userId);
 
     // Enforce Standard/Pro guardrails on branding, logo, & pay-now
-    const sanitizedInvoice: Invoice = {
-      ...inv,
-      sender: {
-        ...inv.sender,
-        logoDataUrl:
-          entitlements.plan === "PRO" ? inv.sender.logoDataUrl ?? null : null,
-      },
-      removeBranding: entitlements.canRemoveBranding
-        ? inv.removeBranding
-        : false,
-      payNowEnabled: entitlements.canEmbedPayNow ? inv.payNowEnabled : false,
-    };
+    const sanitizedInvoice = applyEntitlementsToInvoice(inv, entitlements);
 
     const existing = await sql`
       SELECT id FROM invoices WHERE id = ${sanitizedInvoice.id} AND user_id = ${userId} LIMIT 1

@@ -51,10 +51,30 @@ export async function PUT(req: NextRequest) {
     await ensureSchema();
     const sql = getSql();
     const entitlements = await getUserEntitlements(userId);
+    const isPro = entitlements.plan === "PRO";
+
+    let preservedLogo: string | null = null;
+    let preservedCustomDomain: string | undefined = undefined;
+    if (!isPro) {
+      const existingRows = await sql`
+        SELECT profile_json
+        FROM business_profiles
+        WHERE user_id = ${userId}
+        LIMIT 1
+      `;
+      const existingProfile = existingRows[0]?.profile_json as
+        | BusinessProfile
+        | undefined;
+      preservedLogo = existingProfile?.logoDataUrl ?? null;
+      preservedCustomDomain = existingProfile?.customDomain;
+    }
+
     const sanitizedProfile: BusinessProfile = {
       ...body.profile,
-      logoDataUrl:
-        entitlements.plan === "PRO" ? body.profile.logoDataUrl ?? null : null,
+      logoDataUrl: isPro ? body.profile.logoDataUrl ?? null : preservedLogo,
+      customDomain: isPro
+        ? body.profile.customDomain
+        : preservedCustomDomain,
     };
     const payload = JSON.stringify(sanitizedProfile);
 

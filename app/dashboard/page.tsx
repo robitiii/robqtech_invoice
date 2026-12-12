@@ -1529,7 +1529,10 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="invoice-preview-wrapper overflow-x-auto">
-                    <InvoicePreview invoice={selectedInvoice} />
+                    <InvoicePreview
+                      invoice={selectedInvoice}
+                      entitlements={entitlements}
+                    />
                   </div>
                 </div>
               ) : (
@@ -3164,30 +3167,43 @@ export default function DashboardPage() {
                             <label className="mb-1 block text-xs font-semibold text-slate-700">
                               Custom Payment Domain (Pro)
                             </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. pay.yourbusiness.co.za"
-                              value={bankForm.customDomain}
-                              onChange={(e) =>
-                                setBankForm((f) => ({
-                                  ...f,
-                                  customDomain: e.target.value,
-                                }))
-                              }
-                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
-                            />
-                            <p className="mt-1 text-[11px] text-slate-500">
-                              Requires Support Setup —{" "}
-                              <a
-                                href="https://robqtech.co.za/ticket"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-semibold text-[#0284c7] hover:underline"
+                            {entitlements?.plan === "PRO" ? (
+                              <>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. pay.yourbusiness.co.za"
+                                  value={bankForm.customDomain}
+                                  onChange={(e) =>
+                                    setBankForm((f) => ({
+                                      ...f,
+                                      customDomain: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                                />
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Requires Support Setup —{" "}
+                                  <a
+                                    href="https://robqtech.co.za/ticket"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold text-[#0284c7] hover:underline"
+                                  >
+                                    open a ticket
+                                  </a>{" "}
+                                  so our team configures your DNS &amp; SSL.
+                                </p>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setProModalFeature("UPGRADE_CTA")}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
                               >
-                                open a ticket
-                              </a>{" "}
-                              so our team configures your DNS &amp; SSL.
-                            </p>
+                                <Sparkles className="h-3.5 w-3.5" />
+                                <span>Upgrade to Pro for Custom Domain</span>
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -3683,7 +3699,8 @@ export default function DashboardPage() {
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-4">
                           <div className="flex items-center gap-3.5">
-                            {profile?.logoDataUrl ? (
+                            {entitlements?.plan === "PRO" &&
+                            profile?.logoDataUrl ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
                               <img
                                 src={profile.logoDataUrl}
@@ -3700,8 +3717,10 @@ export default function DashboardPage() {
                                 Business Logo
                               </p>
                               <p className="mt-0.5 text-slate-500">
-                                Appears on all your A4 Quotations, Tax Invoices
-                                &amp; PDFs.
+                                {entitlements?.plan !== "PRO" &&
+                                profile?.logoDataUrl
+                                  ? "Your saved logo is paused on Free/Standard — upgrade to Pro to restore it on all PDFs."
+                                  : "Appears on all your A4 Quotations, Tax Invoices & PDFs."}
                               </p>
                             </div>
                           </div>

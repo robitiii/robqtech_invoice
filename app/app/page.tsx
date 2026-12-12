@@ -697,7 +697,7 @@ export default function WorkspacePage() {
                   : "Non-VAT Mode"}
               </span>
             </div>
-            <InvoicePreview invoice={invoice} />
+            <InvoicePreview invoice={invoice} entitlements={entitlements} />
           </div>
         </div>
       </main>

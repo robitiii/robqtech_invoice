@@ -51,9 +51,10 @@ async function HostedInvoiceContent({
     ? String(rows[0].converted_invoice_id)
     : invoice.convertedInvoiceId ?? null;
 
-  const paymentLinkUrl =
-    (rows[0].payment_link_url as string | null) ??
-    (invoice.payNowEnabled ? invoice.payNowUrl : null);
+  const paymentLinkUrl = entitlements.canEmbedPayNow
+    ? (rows[0].payment_link_url as string | null) ??
+      (invoice.payNowEnabled ? invoice.payNowUrl : null)
+    : null;
   const totals = calculateInvoiceTotals(invoice);
   const balanceLabel = formatCurrency(totals.balanceDue, invoice.currency);
   const totalLabel = formatCurrency(totals.total, invoice.currency);
@@ -73,7 +74,7 @@ async function HostedInvoiceContent({
         initialConvertedInvoiceId={convertedInvoiceId}
       />
       <main className="print-only-container mx-auto max-w-4xl px-4 py-8 print:max-w-none print:p-0">
-        <InvoicePreview invoice={invoice} />
+        <InvoicePreview invoice={invoice} entitlements={entitlements} />
       </main>
     </div>
   );
