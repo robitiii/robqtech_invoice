@@ -73,30 +73,11 @@ import {
   UserEntitlements,
 } from "@/types/invoice";
 
-export type NavSection =
-  | "dashboard"
-  | "invoices"
-  | "quotes"
-  | "clients"
-  | "reports"
-  | "automation"
-  | "payments"
-  | "developer"
-  | "account"
-  | "admin";
-
-export const VALID_DASHBOARD_SECTIONS: readonly NavSection[] = [
-  "dashboard",
-  "invoices",
-  "quotes",
-  "clients",
-  "reports",
-  "automation",
-  "payments",
-  "developer",
-  "account",
-  "admin",
-];
+import {
+  NavSection,
+  VALID_DASHBOARD_SECTIONS,
+} from "@/lib/dashboard-sections";
+export type { NavSection };
 
 interface EftPendingRequest {
   id: string;
