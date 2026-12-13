@@ -11,6 +11,7 @@ import {
   Bank,
   BellRinging,
   Briefcase,
+  CaretDown,
   CheckCircle,
   CrownSimple,
   FileText,
@@ -403,10 +404,10 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Dedicated Quotations Showcase */}
+      {/* Dedicated Quotations Showcase (desktop) */}
       <section
         id="quotations"
-        className="border-t border-slate-200 bg-[#fafbfc] py-16"
+        className="hidden md:block border-t border-slate-200 bg-[#fafbfc] py-16"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
           <div className="max-w-2xl">
@@ -563,18 +564,23 @@ export default function LandingPage() {
         className="border-t border-slate-200 bg-white py-16"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="max-w-xl">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-              Simple ZAR Pricing
-            </p>
-            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Start free. Upgrade only when it pays for itself.
-            </h2>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="max-w-xl">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
+                Simple ZAR Pricing
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+                Start free. Upgrade only when it pays for itself.
+              </h2>
+            </div>
+            <span className="text-xs font-semibold text-[#0284c7] md:hidden">
+              Swipe plans &rarr;
+            </span>
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
+          <div className="mt-6 flex gap-4 overflow-x-auto snap-x snap-mandatory pt-4 pb-3 -mx-4 px-4 md:mt-10 md:mx-0 md:px-0 md:pt-0 md:pb-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible">
             {/* Free */}
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="w-[84%] sm:w-[70%] shrink-0 snap-center md:w-auto flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6">
               <div>
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
@@ -616,7 +622,7 @@ export default function LandingPage() {
             </div>
 
             {/* Standard */}
-            <div className="flex flex-col justify-between rounded-2xl border-2 border-[#0284c7] bg-sky-50/25 p-6">
+            <div className="w-[84%] sm:w-[70%] shrink-0 snap-center md:w-auto flex flex-col justify-between rounded-2xl border-2 border-[#0284c7] bg-sky-50/25 p-6">
               <div>
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-[#0284c7]">
@@ -676,7 +682,7 @@ export default function LandingPage() {
             </div>
 
             {/* Pro (Google-inspired Obsidian + Royal Blue #1a73e8) */}
-            <div className="relative flex flex-col justify-between rounded-2xl border-2 border-[#1a73e8] bg-[#0b1120] p-6 text-white shadow-[0_20px_50px_-15px_rgba(26,115,232,0.28)]">
+            <div className="w-[84%] sm:w-[70%] shrink-0 snap-center md:w-auto relative flex flex-col justify-between rounded-2xl border-2 border-[#1a73e8] bg-[#0b1120] p-6 text-white shadow-[0_20px_50px_-15px_rgba(26,115,232,0.28)]">
               <span className="absolute -top-3 right-5 rounded-full bg-[#1a73e8] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
                 7-Day Free Trial
               </span>
@@ -760,12 +766,19 @@ export default function LandingPage() {
 
           <div className="mt-8 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
             {FAQS.map((item) => (
-              <div key={item.q} className="p-5 sm:p-6">
-                <h3 className="text-sm font-bold text-slate-900">{item.q}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+              <details key={item.q} className="group p-5 sm:p-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-slate-900 [&::-webkit-details-marker]:hidden">
+                  <span>{item.q}</span>
+                  <CaretDown
+                    size={16}
+                    weight="bold"
+                    className="shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180"
+                  />
+                </summary>
+                <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
                   {item.a}
                 </p>
-              </div>
+              </details>
             ))}
           </div>
         </div>
