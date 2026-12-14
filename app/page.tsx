@@ -184,7 +184,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div id="top" className="min-h-screen overflow-x-hidden bg-[#fafbfc] text-slate-900">
+    <div id="top" className="min-h-screen overflow-x-clip bg-[#fafbfc] text-slate-900">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
@@ -265,6 +265,28 @@ export default function LandingPage() {
             <LandingMobileMenu />
           </div>
         </div>
+
+        {/* Mobile Quick Navigation Strip */}
+        <nav className="flex items-center gap-4 overflow-x-auto border-t border-slate-100 px-4 py-2 text-xs font-semibold text-slate-600 md:hidden">
+          <a href="#how-it-works" className="shrink-0 hover:text-slate-950">
+            Quotations
+          </a>
+          <a href="#invoicing" className="shrink-0 hover:text-slate-950">
+            Invoicing
+          </a>
+          <a href="#features" className="shrink-0 hover:text-slate-950">
+            Features
+          </a>
+          <a href="#pricing" className="shrink-0 hover:text-slate-950">
+            Pricing
+          </a>
+          <a href="#faq" className="shrink-0 hover:text-slate-950">
+            FAQ
+          </a>
+          <Link href="/app" className="shrink-0 text-[#0369a1]">
+            Free Tool
+          </Link>
+        </nav>
       </header>
 
       {/* Split Editorial Hero (statements.now-inspired) */}
@@ -353,7 +375,7 @@ export default function LandingPage() {
       {/* 4-Step Customer Journey */}
       <section
         id="how-it-works"
-        className="scroll-mt-20 border-t border-slate-200 bg-white py-16"
+        className="scroll-mt-28 md:scroll-mt-20 border-t border-slate-200 bg-white py-16"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
@@ -411,7 +433,7 @@ export default function LandingPage() {
       {/* Invoicing, Collections & Financial Reports Showcase */}
       <section
         id="invoicing"
-        className="scroll-mt-20 border-t border-slate-200 bg-white py-16"
+        className="scroll-mt-28 md:scroll-mt-20 border-t border-slate-200 bg-white py-16"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid items-center gap-10 lg:grid-cols-12">
@@ -469,7 +491,7 @@ export default function LandingPage() {
       {/* Who It's For + Core Features */}
       <section
         id="features"
-        className="scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
+        className="scroll-mt-28 md:scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-14">
           {/* Industries */}
@@ -541,7 +563,7 @@ export default function LandingPage() {
       {/* Pricing */}
       <section
         id="pricing"
-        className="scroll-mt-20 border-t border-slate-200 bg-white py-16"
+        className="scroll-mt-28 md:scroll-mt-20 border-t border-slate-200 bg-white py-16"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-2">
@@ -734,7 +756,7 @@ export default function LandingPage() {
       {/* FAQ Section */}
       <section
         id="faq"
-        className="scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
+        className="scroll-mt-28 md:scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
       >
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
