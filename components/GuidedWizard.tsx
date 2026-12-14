@@ -86,11 +86,15 @@ export function GuidedWizard({
   const [showBusinessSetup, setShowBusinessSetup] = useState<boolean>(
     () => !invoice.sender.name.trim()
   );
+  const [isEditingBusiness, setIsEditingBusiness] = useState<boolean>(
+    () => !invoice.sender.name.trim()
+  );
   const userToggledBusinessRef = useRef(false);
 
   useEffect(() => {
     if (!userToggledBusinessRef.current && invoice.sender.name.trim()) {
       setShowBusinessSetup(false);
+      setIsEditingBusiness(false);
     }
   }, [invoice.sender.name]);
   const [businessSavedFlash, setBusinessSavedFlash] = useState(false);
@@ -179,7 +183,13 @@ export function GuidedWizard({
               type="button"
               onClick={() => {
                 userToggledBusinessRef.current = true;
-                setShowBusinessSetup((v) => !v);
+                setShowBusinessSetup((v) => {
+                  const next = !v;
+                  if (next && invoice.sender.name.trim()) {
+                    setIsEditingBusiness(false);
+                  }
+                  return next;
+                });
               }}
               className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-[#0369a1] transition hover:bg-sky-100"
             >
@@ -198,12 +208,105 @@ export function GuidedWizard({
         </div>
 
         {/* Collapsible Set-Once Business & Banking Details */}
-        {showBusinessSetup && (
+        {showBusinessSetup && !isEditingBusiness && (
+          <div className="space-y-2.5 border-t border-slate-100 bg-slate-50/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-bold text-slate-900">
+                  Business &amp; Banking
+                </p>
+                <span className="text-[10px] font-semibold text-emerald-700">
+                  {isSignedIn ? "Synced" : "Local only"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditingBusiness(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100"
+              >
+                <Pencil className="h-3 w-3 text-[#0284c7]" />
+                <span>Edit Details</span>
+              </button>
+            </div>
+
+            <div className="grid gap-2.5 rounded-lg border border-slate-200/80 bg-white p-2.5 sm:grid-cols-2">
+              <div className="flex items-start gap-2.5">
+                {entitlements?.plan === "PRO" && invoice.sender.logoDataUrl && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={invoice.sender.logoDataUrl}
+                    alt="Business logo"
+                    className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+                  />
+                )}
+                <div className="min-w-0 space-y-0.5 text-[11px] text-slate-600">
+                  <p className="truncate text-xs font-bold text-slate-900">
+                    {invoice.sender.name || "Your Business"}
+                  </p>
+                  {invoice.sender.email && (
+                    <p className="truncate">{invoice.sender.email}</p>
+                  )}
+                  {invoice.sender.phone && (
+                    <p className="truncate">{invoice.sender.phone}</p>
+                  )}
+                  {invoice.sender.address && (
+                    <p className="line-clamp-2 text-slate-500">
+                      {invoice.sender.address}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
+                <p className="mb-0.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <Landmark className="h-3 w-3 text-[#065f46]" />
+                  <span>EFT &amp; PayShap</span>
+                </p>
+                {invoice.sender.bankName ||
+                invoice.sender.accountNumber ||
+                invoice.sender.payShapId ? (
+                  <div className="space-y-0.5 text-[11px] text-slate-700">
+                    {(invoice.sender.bankName || invoice.sender.accountHolder) && (
+                      <p className="truncate font-medium">
+                        {[invoice.sender.bankName, invoice.sender.accountHolder]
+                          .filter(Boolean)
+                          .join(" • ")}
+                      </p>
+                    )}
+                    {(invoice.sender.accountNumber || invoice.sender.branchCode) && (
+                      <p className="truncate font-mono text-[11px] text-slate-600">
+                        {[
+                          invoice.sender.accountNumber &&
+                            `Acc: ${invoice.sender.accountNumber}`,
+                          invoice.sender.branchCode &&
+                            `Branch: ${invoice.sender.branchCode}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" • ")}
+                      </p>
+                    )}
+                    {invoice.sender.payShapId && (
+                      <p className="truncate font-mono text-[11px] text-[#0369a1]">
+                        PayShap: {invoice.sender.payShapId}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400">
+                    No banking details added yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showBusinessSetup && isEditingBusiness && (
           <div
             onFocusCapture={() => {
               userToggledBusinessRef.current = true;
             }}
-            className="space-y-3 border-t border-slate-100 bg-slate-50/60 p-3.5"
+            className="space-y-2.5 border-t border-slate-100 bg-slate-50/60 p-3"
           >
             <div className="flex items-center justify-between">
               <p className="text-xs font-bold text-slate-900">
@@ -427,7 +530,7 @@ export function GuidedWizard({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between gap-2 pt-1">
               {businessSavedFlash ? (
                 <span className="text-xs font-semibold text-emerald-700">
                   Saved! You won&apos;t need to re-enter this.
@@ -437,19 +540,31 @@ export function GuidedWizard({
                   Auto-fills every new invoice
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setBusinessSavedFlash(true);
-                  setTimeout(() => {
-                    setBusinessSavedFlash(false);
-                    setShowBusinessSetup(false);
-                  }, 600);
-                }}
-                className="rounded-xl bg-[#065f46] px-4 py-2 text-xs font-bold text-white hover:bg-[#047857]"
-              >
-                Save &amp; Done
-              </button>
+              <div className="flex items-center gap-2">
+                {invoice.sender.name.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingBusiness(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBusinessSavedFlash(true);
+                    setTimeout(() => {
+                      setBusinessSavedFlash(false);
+                      setIsEditingBusiness(false);
+                      setShowBusinessSetup(false);
+                    }, 600);
+                  }}
+                  className="rounded-lg bg-[#065f46] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#047857]"
+                >
+                  Save &amp; Done
+                </button>
+              </div>
             </div>
           </div>
         )}
