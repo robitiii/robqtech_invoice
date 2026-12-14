@@ -151,6 +151,13 @@ export default function WorkspacePage() {
       const ent = await refreshEntitlements();
       if (!active) return;
 
+      if (ent) {
+        setInvoice((prev) => ({
+          ...prev,
+          removeBranding: Boolean(ent.canRemoveBranding),
+        }));
+      }
+
       // Sync Business Profile for all signed-in users (Free, Standard, Pro)
       try {
         const profRes = await fetch("/api/profile");

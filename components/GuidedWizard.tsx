@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { Show, SignUpButton } from "@clerk/nextjs";
 import {
   AlertTriangle,
@@ -86,6 +86,13 @@ export function GuidedWizard({
   const [showBusinessSetup, setShowBusinessSetup] = useState<boolean>(
     () => !invoice.sender.name.trim()
   );
+  const userToggledBusinessRef = useRef(false);
+
+  useEffect(() => {
+    if (!userToggledBusinessRef.current && invoice.sender.name.trim()) {
+      setShowBusinessSetup(false);
+    }
+  }, [invoice.sender.name]);
   const [businessSavedFlash, setBusinessSavedFlash] = useState(false);
   const [copiedIntake, setCopiedIntake] = useState(false);
 
@@ -170,7 +177,10 @@ export function GuidedWizard({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setShowBusinessSetup((v) => !v)}
+              onClick={() => {
+                userToggledBusinessRef.current = true;
+                setShowBusinessSetup((v) => !v);
+              }}
               className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-[#0369a1] transition hover:bg-sky-100"
             >
               <Pencil className="h-3 w-3" />
@@ -189,7 +199,12 @@ export function GuidedWizard({
 
         {/* Collapsible Set-Once Business & Banking Details */}
         {showBusinessSetup && (
-          <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 p-3.5">
+          <div
+            onFocusCapture={() => {
+              userToggledBusinessRef.current = true;
+            }}
+            className="space-y-3 border-t border-slate-100 bg-slate-50/60 p-3.5"
+          >
             <div className="flex items-center justify-between">
               <p className="text-xs font-bold text-slate-900">
                 Your Business &amp; Banking Details (Set Once)

@@ -18,7 +18,7 @@ export function applyEntitlementsToInvoice(
       ...invoice.sender,
       logoDataUrl: isPro ? invoice.sender.logoDataUrl ?? null : null,
     },
-    removeBranding: canRemoveBranding ? Boolean(invoice.removeBranding) : false,
+    removeBranding: canRemoveBranding,
     payNowEnabled: canEmbedPayNow ? Boolean(invoice.payNowEnabled) : false,
   };
 }
