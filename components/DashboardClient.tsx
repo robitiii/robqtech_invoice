@@ -1501,7 +1501,7 @@ export function DashboardClient({
                         onClick={() => selectSection("account")}
                         className="rounded-xl bg-[#065f46] px-3.5 py-1.5 font-bold text-white transition hover:bg-[#047857]"
                       >
-                        Upgrade via PayShap
+                        Upgrade with PayFast
                       </button>
                       <button
                         type="button"
@@ -3595,218 +3595,136 @@ export function DashboardClient({
                       </div>
 
                       {!entitlements?.isAdmin && (
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="space-y-1">
-                            <p className="font-bold text-slate-900">
-                              Upgrade via PayShap / Instant EFT
-                            </p>
-                            <p className="text-slate-500">
-                              Pay using PayShap (0746543765@fnb) or EFT with
-                              your reference code below, then click submit so
-                              RobQTech activates your plan.
-                            </p>
-                          </div>
-                          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
-                            <button
-                              type="button"
-                              onClick={() => setEftPlan("STANDARD")}
-                              className={`rounded-lg px-3 py-1 transition ${
-                                eftPlan === "STANDARD"
-                                  ? "bg-[#0284c7] text-white shadow-xs"
-                                  : "text-slate-600"
-                              }`}
-                            >
-                              Standard (R29.99)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEftPlan("PRO")}
-                              className={`rounded-lg px-3 py-1 transition ${
-                                eftPlan === "PRO"
-                                  ? "bg-[#1a73e8] text-white shadow-xs"
-                                  : "text-slate-600"
-                              }`}
-                            >
-                              Pro (R89.99)
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700 space-y-2">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
-                            <p>
-                              <strong className="font-sans text-slate-500">
-                                PayShap Account:
-                              </strong>{" "}
-                              RobQTech Solutions
-                            </p>
-                            <p>
-                              <strong className="font-sans text-slate-500">
-                                PayShap ID:
-                              </strong>{" "}
-                              <span className="font-bold text-slate-900">
-                                0746543765@fnb
-                              </span>
-                            </p>
-                            <p>
-                              <strong className="font-sans text-slate-500">
-                                Amount:
-                              </strong>{" "}
-                              <span className="font-bold text-slate-900">
-                                {eftPlan === "STANDARD" ? "R29.99" : "R89.99"}
-                              </span>
-                            </p>
-                            <p className="flex items-center gap-1.5">
-                              <strong className="font-sans text-slate-500">
-                                Your Reference:
-                              </strong>{" "}
-                              <span className="font-bold text-[#1a73e8]">
-                                {eftReferenceCode ||
-                                  `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`}
-                              </span>
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <p className="font-bold text-slate-900">
+                                Upgrade with PayFast
+                              </p>
+                              <p className="text-slate-500">
+                                Subscribe securely via PayFast (Card, Instant EFT,
+                                or SnapScan). Your plan activates automatically
+                                on completion.
+                              </p>
+                            </div>
+                            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  const ref =
-                                    eftReferenceCode ||
-                                    `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`;
-                                  navigator.clipboard.writeText(ref);
-                                  showToast(`Copied reference ${ref}`);
-                                }}
-                                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-sans font-semibold text-slate-600 hover:bg-slate-100"
+                                onClick={() => setEftPlan("STANDARD")}
+                                className={`rounded-lg px-3 py-1 transition ${
+                                  eftPlan === "STANDARD"
+                                    ? "bg-[#0284c7] text-white shadow-xs"
+                                    : "text-slate-600"
+                                }`}
                               >
-                                Copy
+                                Standard (R29.99)
                               </button>
-                            </p>
-                          </div>
-                          <p className="font-sans text-[11px] text-slate-500">
-                            Need immediate activation or help after paying?
-                            WhatsApp or call{" "}
-                            <a
-                              href={`https://wa.me/27791740427?text=${encodeURIComponent(
-                                `Hi RobQTech, I just paid via PayShap for ${eftPlan} (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}). My reference is ${
-                                  eftReferenceCode ||
-                                  `ROQ-${eftPlan === "STANDARD" ? "STD" : "PRO"}-${(entitlements?.userId ?? "USER").slice(-6).toUpperCase()}`
-                                }.`
-                              )}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-bold text-[#065f46] hover:underline"
-                            >
-                              <MessageCircle className="h-3 w-3" />
-                              +27 79 174 0427
-                            </a>
-                          </p>
-                        </div>
-
-                        {eftSentMsg && (
-                          <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] font-semibold text-[#065f46]">
-                            {eftSentMsg}
-                          </p>
-                        )}
-
-                        {eftErrorMsg && (
-                          <p className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[11px] font-semibold text-rose-700">
-                            {eftErrorMsg}
-                          </p>
-                        )}
-
-                        {!eftPendingRequest && eftRejectedRequest && (
-                          <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-rose-950 space-y-1.5">
-                            <p className="font-bold text-rose-800">
-                              Previous Payment Could Not Be Verified (
-                              {eftRejectedRequest.referenceCode})
-                            </p>
-                            {eftRejectedRequest.rejectionReason && (
-                              <p className="text-[11px] text-rose-900">
-                                <strong>Admin Note:</strong>{" "}
-                                {eftRejectedRequest.rejectionReason}
-                              </p>
-                            )}
-                            <p className="text-[11px] text-rose-800">
-                              Please WhatsApp your proof of payment or call{" "}
-                              <a
-                                href={`https://wa.me/27791740427?text=${encodeURIComponent(
-                                  `Hi RobQTech, my PayShap submission (${eftRejectedRequest.referenceCode}) was not verified. Here is my proof of payment.`
-                                )}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-bold underline"
+                              <button
+                                type="button"
+                                onClick={() => setEftPlan("PRO")}
+                                className={`rounded-lg px-3 py-1 transition ${
+                                  eftPlan === "PRO"
+                                    ? "bg-[#1a73e8] text-white shadow-xs"
+                                    : "text-slate-600"
+                                }`}
                               >
-                                +27 79 174 0427
-                              </a>
-                              , or submit a new payment reference below.
-                            </p>
-                          </div>
-                        )}
-
-                        {eftPendingRequest ? (
-                          <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-950 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-bold">
-                                Payment Pending Verification (
-                                {eftPendingRequest.plan} &bull; R
-                                {eftPendingRequest.amountZar.toFixed(2)})
-                              </span>
-                              <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
-                                Pending Review
-                              </span>
+                                Pro (R89.99)
+                              </button>
                             </div>
-                            <p className="text-[11px] text-amber-900">
-                              System Ref:{" "}
-                              <strong>{eftPendingRequest.referenceCode}</strong>{" "}
-                              &bull; Submitted Bank Proof:{" "}
-                              <strong>{eftPendingRequest.bankProofRef}</strong>
-                            </p>
-                            <p className="text-[11px] text-amber-900">
-                              For immediate activation if email takes time,
-                              WhatsApp your POP or call:{" "}
-                              <a
-                                href={`https://wa.me/27791740427?text=${encodeURIComponent(
-                                  `Hi RobQTech, please verify my PayShap payment for ${eftPendingRequest.plan}. System Ref: ${eftPendingRequest.referenceCode}, Bank Ref: ${eftPendingRequest.bankProofRef}.`
-                                )}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-bold text-[#065f46] underline"
-                              >
-                                +27 79 174 0427 &rarr;
-                              </a>
-                            </p>
                           </div>
-                        ) : (
-                          <form
-                            onSubmit={handleSubmitEftUpgrade}
-                            className="flex flex-wrap items-center gap-2"
-                          >
-                            <input
-                              type="text"
-                              required
-                              placeholder="Payment reference used (auto-filled, or enter bank ref) *"
-                              value={eftRef}
-                              onChange={(e) => {
-                                setEftRef(e.target.value);
-                                if (eftErrorMsg) setEftErrorMsg(null);
-                              }}
-                              className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
-                            />
+
+                          {eftErrorMsg && (
+                            <p className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                              {eftErrorMsg}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                            <div>
+                              <p className="font-bold text-slate-900">
+                                {eftPlan === "STANDARD"
+                                  ? "Standard Plan — R29.99/mo"
+                                  : "Pro Plan — R89.99/mo"}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {eftPlan === "STANDARD"
+                                  ? "Unlimited cloud-saved documents, Client Directory & white-label PDFs."
+                                  : "Everything in Standard + automated overdue emails, quote approval, Pay Now & API."}
+                              </p>
+                            </div>
                             <button
-                              type="submit"
+                              type="button"
                               disabled={eftSubmitting}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-4 py-2 font-bold text-white transition hover:bg-[#0284c7] disabled:opacity-60"
+                              onClick={async () => {
+                                setEftSubmitting(true);
+                                setEftErrorMsg(null);
+                                try {
+                                  const res = await fetch("/api/checkout", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      plan: `${eftPlan}_MONTHLY`,
+                                      amountZar:
+                                        eftPlan === "STANDARD" ? 29.99 : 89.99,
+                                    }),
+                                  });
+                                  const data = (await res.json()) as {
+                                    mode?: string;
+                                    processUrl?: string;
+                                    fields?: Record<string, string>;
+                                    message?: string;
+                                  };
+                                  if (
+                                    data.mode === "payfast" &&
+                                    data.processUrl &&
+                                    data.fields
+                                  ) {
+                                    const form = document.createElement("form");
+                                    form.method = "POST";
+                                    form.action = data.processUrl;
+                                    for (const [k, v] of Object.entries(
+                                      data.fields
+                                    )) {
+                                      const input =
+                                        document.createElement("input");
+                                      input.type = "hidden";
+                                      input.name = k;
+                                      input.value = v;
+                                      form.appendChild(input);
+                                    }
+                                    document.body.appendChild(form);
+                                    form.submit();
+                                    return;
+                                  }
+                                  setEftErrorMsg(
+                                    data.message ??
+                                      "PayFast checkout is not configured yet."
+                                  );
+                                } catch {
+                                  setEftErrorMsg(
+                                    "Unable to start PayFast checkout. Please try again."
+                                  );
+                                } finally {
+                                  setEftSubmitting(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#0284c7] disabled:opacity-60"
                             >
                               {eftSubmitting && (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               )}
                               <span>
                                 {eftSubmitting
-                                  ? "Submitting..."
-                                  : `I've Paid (${eftPlan === "STANDARD" ? "R29.99" : "R89.99"}) — Activate`}
+                                  ? "Redirecting to PayFast..."
+                                  : `Pay ${
+                                      eftPlan === "STANDARD"
+                                        ? "R29.99/mo"
+                                        : "R89.99/mo"
+                                    } with PayFast`}
                               </span>
                             </button>
-                          </form>
-                        )}
-                      </div>
+                          </div>
+                        </div>
                       )}
 
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">

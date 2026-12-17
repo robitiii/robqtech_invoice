@@ -22,6 +22,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
     }
 
+    const expectedMerchantId = process.env.PAYFAST_MERCHANT_ID;
+    if (expectedMerchantId && params.merchant_id !== expectedMerchantId) {
+      console.warn("PayFast ITN: Merchant ID mismatch");
+      return NextResponse.json({ error: "Invalid merchant" }, { status: 400 });
+    }
+
     const paymentStatus = params.payment_status;
     const userId = params.custom_str1;
     const rawPlan = params.custom_str2?.toUpperCase();

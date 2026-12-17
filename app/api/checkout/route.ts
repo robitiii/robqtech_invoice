@@ -28,12 +28,12 @@ export async function POST(req: NextRequest) {
     if (!isPayFastConfigured()) {
       return NextResponse.json(
         {
-          ok: true,
-          mode: "payshap",
-          plan: targetPlan,
-          amountZar,
+          ok: false,
+          code: "PAYFAST_NOT_CONFIGURED",
+          message:
+            "PayFast checkout is not configured yet. Add PAYFAST_MERCHANT_ID and PAYFAST_MERCHANT_KEY to enable payments.",
         },
-        { status: 200 }
+        { status: 503 }
       );
     }
 
