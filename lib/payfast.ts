@@ -84,7 +84,7 @@ export function buildPayFastSubscription({
     return_url: `${origin}/app?checkout=success`,
     cancel_url: `${origin}/app?checkout=cancelled`,
     notify_url: `${origin}/api/webhooks/payfast`,
-    ...(email ? { email_address: email } : {}),
+    ...(email && !isSandbox ? { email_address: email } : {}),
     m_payment_id: `rqt_${plan.toLowerCase()}_${Date.now()}`,
     amount: amountStr,
     item_name:
