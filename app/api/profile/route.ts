@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { connection, NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { getUserEntitlements } from "@/lib/entitlements";
+import { sanitizeCustomDomain, validateLogoDataUrl } from "@/lib/security";
 import { BusinessProfile } from "@/types/invoice";
 
 export async function GET() {
@@ -69,12 +70,36 @@ export async function PUT(req: NextRequest) {
       preservedCustomDomain = existingProfile?.customDomain;
     }
 
+    let validatedLogo: string | null = null;
+    if (isPro && body.profile.logoDataUrl) {
+      const logoCheck = validateLogoDataUrl(body.profile.logoDataUrl);
+      if (!logoCheck.ok) {
+        return NextResponse.json(
+          { error: logoCheck.error ?? "Invalid logo format." },
+          { status: 400 }
+        );
+      }
+      validatedLogo = logoCheck.value;
+    }
+
+    const sanitizedDomain = isPro
+      ? sanitizeCustomDomain(body.profile.customDomain) || undefined
+      : preservedCustomDomain;
+
     const sanitizedProfile: BusinessProfile = {
       ...body.profile,
-      logoDataUrl: isPro ? body.profile.logoDataUrl ?? null : preservedLogo,
-      customDomain: isPro
-        ? body.profile.customDomain
-        : preservedCustomDomain,
+      name: (body.profile.name ?? "").slice(0, 160),
+      email: (body.profile.email ?? "").slice(0, 160),
+      phone: (body.profile.phone ?? "").slice(0, 40),
+      address: (body.profile.address ?? "").slice(0, 300),
+      vatNumber: (body.profile.vatNumber ?? "").slice(0, 30),
+      bankName: (body.profile.bankName ?? "").slice(0, 100),
+      accountHolder: (body.profile.accountHolder ?? "").slice(0, 160),
+      accountNumber: (body.profile.accountNumber ?? "").slice(0, 50),
+      branchCode: (body.profile.branchCode ?? "").slice(0, 30),
+      payShapId: (body.profile.payShapId ?? "").slice(0, 100),
+      logoDataUrl: isPro ? validatedLogo : preservedLogo,
+      customDomain: sanitizedDomain,
     };
     const payload = JSON.stringify(sanitizedProfile);
 

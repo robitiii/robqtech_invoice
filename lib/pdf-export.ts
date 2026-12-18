@@ -1,5 +1,3 @@
-import { toPng } from "html-to-image";
-import { jsPDF } from "jspdf";
 import { getDocumentHeading } from "./invoice-utils";
 import { Invoice } from "@/types/invoice";
 
@@ -29,6 +27,11 @@ export async function generateA4PdfFile(filename: string): Promise<File> {
   sheet.style.transform = "none";
 
   try {
+    const [{ toPng }, { jsPDF }] = await Promise.all([
+      import("html-to-image"),
+      import("jspdf"),
+    ]);
+
     const dataUrl = await toPng(sheet, {
       quality: 1,
       pixelRatio: 2,

@@ -8,6 +8,13 @@ import {
   formatDisplayDate,
   getDocumentHeading,
 } from "@/lib/invoice-utils";
+import {
+  checkRateLimit,
+  escapeHtml,
+  getClientIp,
+  sanitizeCustomDomain,
+  sanitizeHttpsUrl,
+} from "@/lib/security";
 import { BusinessProfile, Invoice } from "@/types/invoice";
 
 export async function POST(
@@ -15,12 +22,21 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
+  const ip = getClientIp(req.headers);
+  const rl = checkRateLimit(`approve:${ip}:${id}`, 10, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many approval attempts. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   let approverName = "";
   try {
     const body = (await req.json().catch(() => ({}))) as {
       approverName?: string;
     };
-    approverName = (body.approverName ?? "").trim();
+    approverName = (body.approverName ?? "").trim().slice(0, 120);
   } catch {
     // optional body
   }
@@ -79,7 +95,7 @@ export async function POST(
   }
 
   const quote = row.payload_json as Invoice;
-  const finalApprover = approverName || quote.client.name || "Client";
+  const finalApprover = (approverName || quote.client.name || "Client").slice(0, 120);
 
   // Check owner's dashboard setting: autoConvertApprovedQuotes (defaults to true)
   const profRows = await sql`
@@ -93,22 +109,17 @@ export async function POST(
     | null;
   const autoConvert = ownerProfile?.autoConvertApprovedQuotes !== false;
 
-  const rawDomain = (
-    ownerProfile?.customDomain ??
-    quote.sender.customDomain ??
-    ""
-  )
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
-  const baseUrl = rawDomain ? `https://${rawDomain}` : req.nextUrl.origin;
+  const safeDomain = sanitizeCustomDomain(
+    ownerProfile?.customDomain ?? quote.sender.customDomain
+  );
+  const baseUrl = safeDomain ? `https://${safeDomain}` : req.nextUrl.origin;
 
   let newInvoiceId: string | null = null;
   let newInvoiceDocNo: string | null = null;
   let newInvoiceUrl: string | null = null;
 
   if (autoConvert) {
-    newInvoiceId = `inv-${Date.now()}`;
+    newInvoiceId = `inv_${crypto.randomUUID()}`;
     newInvoiceDocNo = quote.documentNumber.startsWith("QTE-")
       ? quote.documentNumber.replace(/^QTE-/, "INV-")
       : quote.documentNumber.startsWith("QT-")
@@ -121,12 +132,14 @@ export async function POST(
       .toISOString()
       .slice(0, 10);
 
+    const safePayUrl = sanitizeHttpsUrl(quote.payNowUrl);
     const newInvoice: Invoice = {
       ...quote,
       id: newInvoiceId,
       documentType: quote.vatRegistered ? "TAX_INVOICE" : "INVOICE",
       status: "SENT",
       documentNumber: newInvoiceDocNo,
+      payNowUrl: safePayUrl ?? "",
       issueDate,
       dueDate,
       dueDatePreset: "NET_7",
@@ -135,10 +148,7 @@ export async function POST(
 
     const totals = calculateInvoiceTotals(newInvoice);
     const totalCents = Math.round(totals.total * 100);
-    const paymentLinkUrl =
-      newInvoice.payNowEnabled && newInvoice.payNowUrl
-        ? newInvoice.payNowUrl
-        : null;
+    const paymentLinkUrl = newInvoice.payNowEnabled ? safePayUrl : null;
 
     await sql`
       INSERT INTO invoices (
@@ -187,7 +197,7 @@ export async function POST(
   `;
 
   // Create in-app notification for the business owner
-  const notifId = `notif-${Date.now()}`;
+  const notifId = `ntf_${crypto.randomUUID().slice(0, 12)}`;
   const notifTitle = `Quote #${quote.documentNumber} approved by ${finalApprover}`;
   const notifBody = autoConvert
     ? `Invoice #${newInvoiceDocNo} was automatically created and sent to the client.`
@@ -222,6 +232,12 @@ export async function POST(
       process.env.RESEND_FROM_EMAIL ||
       "RobQTech Billing <onboarding@resend.dev>";
 
+    const safeApprover = escapeHtml(finalApprover);
+    const safeQuoteNo = escapeHtml(quote.documentNumber);
+    const safeAmount = escapeHtml(amountLabel);
+    const safeNewInvNo = escapeHtml(newInvoiceDocNo);
+    const safeNewInvUrl = escapeHtml(newInvoiceUrl || `${req.nextUrl.origin}/dashboard`);
+
     if (ownerEmail) {
       await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -242,18 +258,18 @@ export async function POST(
                     Quotation Approved
                   </p>
                   <h1 style="margin:0 0 12px;font-size:20px;color:#0f172a;">
-                    ${finalApprover} approved Quote #${quote.documentNumber} (${amountLabel})
+                    ${safeApprover} approved Quote #${safeQuoteNo} (${safeAmount})
                   </h1>
                   <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
                     ${
                       autoConvert && newInvoiceUrl
-                        ? `An invoice (<strong>#${newInvoiceDocNo}</strong>) was automatically issued and shared with the client.`
+                        ? `An invoice (<strong>#${safeNewInvNo}</strong>) was automatically issued and shared with the client.`
                         : `Open your Dashboard Quotes tab to review and convert this quotation into an invoice.`
                     }
                   </p>
                   <p style="margin:20px 0 0;">
-                    <a href="${newInvoiceUrl || `${req.nextUrl.origin}/dashboard`}" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">
-                      ${autoConvert ? `View Invoice #${newInvoiceDocNo}` : "Open Dashboard"}
+                    <a href="${safeNewInvUrl}" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">
+                      ${autoConvert ? `View Invoice #${safeNewInvNo}` : "Open Dashboard"}
                     </a>
                   </p>
                 </div>
@@ -272,6 +288,10 @@ export async function POST(
       const dueStr = formatDisplayDate(
         new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
       );
+      const safeHeading = escapeHtml(invHeading);
+      const safeClientName = escapeHtml(quote.client.name || "there");
+      const safeSender = escapeHtml(senderName);
+      const safeDueStr = escapeHtml(dueStr);
       await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -289,17 +309,17 @@ export async function POST(
                 <div style="height:6px;background:#1a73e8;"></div>
                 <div style="padding:24px;">
                   <p style="margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#1a73e8;">
-                    ${invHeading} #${newInvoiceDocNo}
+                    ${safeHeading} #${safeNewInvNo}
                   </p>
                   <h1 style="margin:0 0 12px;font-size:22px;color:#0f172a;">
-                    ${amountLabel} <span style="font-size:14px;font-weight:500;color:#64748b;">due ${dueStr}</span>
+                    ${safeAmount} <span style="font-size:14px;font-weight:500;color:#64748b;">due ${safeDueStr}</span>
                   </h1>
                   <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
-                    Hi ${quote.client.name || "there"},<br/>
-                    Thank you for approving Quote <strong>#${quote.documentNumber}</strong>. Your ${invHeading.toLowerCase()} from <strong>${senderName}</strong> is ready to view and pay below.
+                    Hi ${safeClientName},<br/>
+                    Thank you for approving Quote <strong>#${safeQuoteNo}</strong>. Your ${escapeHtml(invHeading.toLowerCase())} from <strong>${safeSender}</strong> is ready to view and pay below.
                   </p>
                   <p style="margin:22px 0;">
-                    <a href="${newInvoiceUrl}" style="display:inline-block;padding:12px 22px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
+                    <a href="${safeNewInvUrl}" style="display:inline-block;padding:12px 22px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
                       View &amp; Pay Invoice
                     </a>
                   </p>

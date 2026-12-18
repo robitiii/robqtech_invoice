@@ -8,6 +8,13 @@ import {
   formatDisplayDate,
   getDocumentHeading,
 } from "@/lib/invoice-utils";
+import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
+import {
+  escapeHtml,
+  sanitizeCustomDomain,
+  sanitizeHexColor,
+  sanitizeHttpsUrl,
+} from "@/lib/security";
 import { Invoice } from "@/types/invoice";
 
 export async function POST(req: NextRequest) {
@@ -41,15 +48,18 @@ export async function POST(req: NextRequest) {
     await ensureSchema();
     const sql = getSql();
 
-    const invoiceId =
-      inv.id === "draft-default"
-        ? `inv_${crypto.randomUUID().slice(0, 12)}`
-        : inv.id;
+    const sanitized = applyEntitlementsToInvoice(inv, entitlements);
+    const rawId = (sanitized.id || "").trim();
+    const hasValidId =
+      rawId !== "draft-default" && /^[a-zA-Z0-9_-]{4,64}$/.test(rawId);
+    const invoiceId = hasValidId ? rawId : `inv_${crypto.randomUUID()}`;
 
+    const safePayNowUrl = sanitizeHttpsUrl(sanitized.payNowUrl);
     const sentInvoice: Invoice = {
-      ...inv,
+      ...sanitized,
       id: invoiceId,
-      status: inv.status === "PAID" ? "PAID" : "SENT",
+      payNowUrl: safePayNowUrl ?? "",
+      status: sanitized.status === "PAID" ? "PAID" : "SENT",
       updatedAt: new Date().toISOString(),
     };
 
@@ -58,7 +68,7 @@ export async function POST(req: NextRequest) {
     const payload = JSON.stringify(sentInvoice);
     const dueDate = sentInvoice.dueDate || null;
 
-    await sql`
+    const upserted = await sql`
       INSERT INTO invoices (
         id, user_id, document_number, document_type, status,
         client_name, client_email, currency, total_cents,
@@ -75,7 +85,7 @@ export async function POST(req: NextRequest) {
         ${sentInvoice.currency},
         ${totalCents},
         ${payload}::jsonb,
-        ${sentInvoice.payNowEnabled ? sentInvoice.payNowUrl || null : null},
+        ${sentInvoice.payNowEnabled ? safePayNowUrl : null},
         ${dueDate}::date,
         NOW(),
         NOW()
@@ -94,14 +104,20 @@ export async function POST(req: NextRequest) {
         due_date = EXCLUDED.due_date,
         sent_at = NOW(),
         updated_at = NOW()
+      WHERE invoices.user_id = ${userId}
+      RETURNING id
     `;
 
+    if (upserted.length === 0) {
+      return NextResponse.json(
+        { error: "Forbidden: invoice ID belongs to another account." },
+        { status: 403 }
+      );
+    }
+
     const origin = req.nextUrl.origin;
-    const rawDomain = (sentInvoice.sender.customDomain ?? "")
-      .trim()
-      .replace(/^https?:\/\//i, "")
-      .replace(/\/+$/, "");
-    const shareBase = rawDomain ? `https://${rawDomain}` : origin;
+    const safeDomain = sanitizeCustomDomain(sentInvoice.sender.customDomain);
+    const shareBase = safeDomain ? `https://${safeDomain}` : origin;
     const shareUrl = `${shareBase}/i/${invoiceId}`;
 
     // Optional Resend email delivery when RESEND_API_KEY is configured
@@ -118,9 +134,22 @@ export async function POST(req: NextRequest) {
         sentInvoice.currency
       );
       const dueDateLabel = formatDisplayDate(sentInvoice.dueDate);
-      const accent = sentInvoice.accentColor || "#0284c7";
+      const accent = sanitizeHexColor(sentInvoice.accentColor, "#0284c7");
       const senderName = sentInvoice.sender.name || "RobQTech Billing";
       const idempotencyKey = `send-inv-${invoiceId}-${Date.now()}`;
+
+      const safeHeading = escapeHtml(heading);
+      const safeDocNum = escapeHtml(sentInvoice.documentNumber);
+      const safeAmount = escapeHtml(amountDue);
+      const safeDue = escapeHtml(dueDateLabel);
+      const safeClient = escapeHtml(sentInvoice.client.name || "there");
+      const safeSender = escapeHtml(senderName);
+      const safeShareUrl = escapeHtml(shareUrl);
+      const safePayUrl = safePayNowUrl ? escapeHtml(safePayNowUrl) : "";
+      const safeBank = escapeHtml(sentInvoice.sender.bankName);
+      const safeAcc = escapeHtml(sentInvoice.sender.accountNumber);
+      const safeBranch = escapeHtml(sentInvoice.sender.branchCode || "—");
+      const safePayShap = escapeHtml(sentInvoice.sender.payShapId);
 
       const emailRes = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -144,23 +173,23 @@ export async function POST(req: NextRequest) {
                 <div style="height:6px;background:${accent};"></div>
                 <div style="padding:24px;">
                   <p style="margin:0 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;">
-                    ${heading} #${sentInvoice.documentNumber}
+                    ${safeHeading} #${safeDocNum}
                   </p>
                   <h1 style="margin:0 0 16px;font-size:22px;color:#0f172a;">
-                    ${amountDue} <span style="font-size:14px;font-weight:500;color:#64748b;">due by ${dueDateLabel}</span>
+                    ${safeAmount} <span style="font-size:14px;font-weight:500;color:#64748b;">due by ${safeDue}</span>
                   </h1>
                   <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
-                    Hi ${sentInvoice.client.name || "there"},<br/>
-                    <strong>${senderName}</strong> has sent you an invoice. You can view, download the A4 PDF, or pay online using the button below.
+                    Hi ${safeClient},<br/>
+                    <strong>${safeSender}</strong> has sent you an invoice. You can view, download the A4 PDF, or pay online using the button below.
                   </p>
                   <p style="margin:24px 0;">
-                    <a href="${shareUrl}" style="display:inline-block;padding:12px 22px;background:${accent};color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
+                    <a href="${safeShareUrl}" style="display:inline-block;padding:12px 22px;background:${accent};color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
                       View &amp; Pay Invoice
                     </a>
                   </p>
                   ${
-                    sentInvoice.payNowEnabled && sentInvoice.payNowUrl
-                      ? `<p style="margin:0 0 12px;font-size:13px;color:#334155;">Direct Payment Link: <a href="${sentInvoice.payNowUrl}" style="color:#0284c7;">${sentInvoice.payNowUrl}</a></p>`
+                    sentInvoice.payNowEnabled && safePayUrl
+                      ? `<p style="margin:0 0 12px;font-size:13px;color:#334155;">Direct Payment Link: <a href="${safePayUrl}" style="color:#0284c7;">${safePayUrl}</a></p>`
                       : ""
                   }
                   ${
@@ -169,8 +198,8 @@ export async function POST(req: NextRequest) {
                     sentInvoice.sender.accountNumber
                       ? `<div style="margin-top:20px;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:12px;color:#475569;">
                           <strong style="color:#0f172a;">SA EFT Details:</strong><br/>
-                          ${sentInvoice.sender.bankName} &bull; Acc: ${sentInvoice.sender.accountNumber} &bull; Branch: ${sentInvoice.sender.branchCode || "—"} &bull; Ref: ${sentInvoice.documentNumber}
-                          ${sentInvoice.sender.payShapId ? `<br/>PayShap ID: <strong>${sentInvoice.sender.payShapId}</strong>` : ""}
+                          ${safeBank} &bull; Acc: ${safeAcc} &bull; Branch: ${safeBranch} &bull; Ref: ${safeDocNum}
+                          ${sentInvoice.sender.payShapId ? `<br/>PayShap ID: <strong>${safePayShap}</strong>` : ""}
                         </div>`
                       : ""
                   }

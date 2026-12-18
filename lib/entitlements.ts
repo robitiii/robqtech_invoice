@@ -1,4 +1,4 @@
-import { currentUser } from "@clerk/nextjs/server";
+import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { ensureSchema, getSql } from "./db";
 import { UserEntitlements, UserPlan } from "@/types/invoice";
 
@@ -56,25 +56,59 @@ export async function getUserEntitlements(
   await ensureSchema();
   const sql = getSql();
 
-  const countRows = await sql`
-    SELECT COUNT(*)::int AS total
-    FROM invoices
-    WHERE user_id = ${userId}
+  // Single combined query for invoice count, subscription row, and cached email
+  const rows = await sql`
+    SELECT
+      (SELECT COUNT(*)::int FROM invoices WHERE user_id = ${userId}) AS total_invoices,
+      s.plan,
+      s.status,
+      s.current_period_end,
+      s.user_email AS sub_email,
+      bp.profile_json->>'email' AS profile_email
+    FROM (SELECT 1) AS dummy
+    LEFT JOIN subscriptions s ON s.user_id = ${userId}
+    LEFT JOIN business_profiles bp ON bp.user_id = ${userId}
+    LIMIT 1
   `;
-  const savedInvoiceCount = Number(countRows[0]?.total ?? 0);
 
-  let isAdmin = false;
-  let clerkUser: Awaited<ReturnType<typeof currentUser>> = null;
+  const row = rows[0];
+  const savedInvoiceCount = Number(row?.total_invoices ?? 0);
+  let knownEmail = String(row?.sub_email || row?.profile_email || "").trim();
+
+  // Identify whether caller owns userId so a public/cross-tenant viewer never
+  // overrides or leaks the document owner's entitlements.
+  let sessionUserId: string | null = null;
   try {
-    clerkUser = await currentUser();
-    const userEmail =
-      clerkUser?.primaryEmailAddress?.emailAddress ??
-      clerkUser?.emailAddresses?.[0]?.emailAddress ??
-      "";
-    isAdmin = isAdminEmail(userEmail);
+    const a = await auth();
+    sessionUserId = a.userId ?? null;
   } catch {
-    // Non-fatal if called outside request context
+    sessionUserId = null;
   }
+  const isCallerTargetUser = Boolean(sessionUserId && sessionUserId === userId);
+
+  let targetClerkUser: Awaited<ReturnType<typeof currentUser>> = null;
+
+  if (!isAdminEmail(knownEmail) && (!knownEmail || (isCallerTargetUser && !row?.plan))) {
+    try {
+      if (isCallerTargetUser) {
+        targetClerkUser = await currentUser();
+      } else {
+        const client = await clerkClient();
+        targetClerkUser = await client.users.getUser(userId);
+      }
+      const fetchedEmail =
+        targetClerkUser?.primaryEmailAddress?.emailAddress ??
+        targetClerkUser?.emailAddresses?.[0]?.emailAddress ??
+        "";
+      if (fetchedEmail) {
+        knownEmail = fetchedEmail;
+      }
+    } catch {
+      // Non-fatal if Clerk lookup fails or outside request context
+    }
+  }
+
+  const isAdmin = isAdminEmail(knownEmail);
 
   // Platform Owner / Admin always has unlimited Pro access without a subscription or trial
   if (isAdmin) {
@@ -89,18 +123,11 @@ export async function getUserEntitlements(
     });
   }
 
-  const subRows = await sql`
-    SELECT plan, status, current_period_end
-    FROM subscriptions
-    WHERE user_id = ${userId}
-    LIMIT 1
-  `;
-
   let plan: UserPlan = "FREE";
   let isTrialing = false;
   let trialEndsAt: string | null = null;
   let trialDaysLeft = 0;
-  const hasUsedTrial = subRows.length > 0;
+  const hasUsedTrial = Boolean(row?.plan);
   let subscriptionStatus:
     | "active"
     | "trialing"
@@ -109,8 +136,7 @@ export async function getUserEntitlements(
     | "none" = "none";
   let currentPeriodEnd: string | null = null;
 
-  if (subRows.length > 0) {
-    const row = subRows[0];
+  if (row?.plan) {
     const rawPlan = String(row.plan).toUpperCase();
     const status = String(row.status);
     if (
@@ -152,20 +178,29 @@ export async function getUserEntitlements(
   }
 
   // Allow admin override via Clerk Dashboard -> User -> Public Metadata: {"plan": "PRO"}
-  // Only apply if there is no explicit canceled row in Postgres.
-  if (plan === "FREE" && subscriptionStatus !== "canceled" && clerkUser) {
+  // Strictly scoped to targetClerkUser.id === userId and ignored if canceled in Postgres.
+  if (
+    plan === "FREE" &&
+    subscriptionStatus !== "canceled" &&
+    targetClerkUser &&
+    targetClerkUser.id === userId
+  ) {
     const metaPlan = String(
-      (clerkUser.publicMetadata as Record<string, unknown> | undefined)?.plan ??
-        ""
+      (targetClerkUser.publicMetadata as Record<string, unknown> | undefined)
+        ?.plan ?? ""
     ).toUpperCase();
     if (metaPlan === "STANDARD" || metaPlan === "PRO") {
       plan = metaPlan;
       subscriptionStatus = "active";
       await sql`
-        INSERT INTO subscriptions (user_id, plan, status, updated_at)
-        VALUES (${userId}, ${metaPlan}, 'active', NOW())
+        INSERT INTO subscriptions (user_id, user_email, plan, status, updated_at)
+        VALUES (${userId}, ${knownEmail || null}, ${metaPlan}, 'active', NOW())
         ON CONFLICT (user_id)
-        DO UPDATE SET plan = EXCLUDED.plan, status = 'active', updated_at = NOW()
+        DO UPDATE SET
+          user_email = COALESCE(EXCLUDED.user_email, subscriptions.user_email),
+          plan = EXCLUDED.plan,
+          status = 'active',
+          updated_at = NOW()
       `.catch(() => {});
     }
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import {
@@ -16,8 +17,18 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { GuidedWizard } from "@/components/GuidedWizard";
-import { InvoiceEditor } from "@/components/InvoiceEditor";
 import { InvoicePreview } from "@/components/InvoicePreview";
+
+const InvoiceEditor = dynamic(
+  () => import("@/components/InvoiceEditor").then((m) => m.InvoiceEditor),
+  {
+    loading: () => (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-xs text-slate-500">
+        Loading Full Editor...
+      </div>
+    ),
+  }
+);
 import { ProModal } from "@/components/ProModal";
 import {
   createBlankInvoice,

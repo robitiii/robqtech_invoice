@@ -83,16 +83,6 @@ import {
 } from "@/lib/dashboard-sections";
 export type { NavSection };
 
-interface EftPendingRequest {
-  id: string;
-  plan: string;
-  amountZar: number;
-  referenceCode: string;
-  bankProofRef: string;
-  status: string;
-  createdAt?: string;
-}
-
 interface AdminOverviewData {
   stats: {
     totalUsers: number;
@@ -130,16 +120,6 @@ interface AdminOverviewData {
   }[];
 }
 
-interface EftRejectedRequest {
-  id: string;
-  plan: string;
-  amountZar: number;
-  referenceCode: string;
-  bankProofRef: string;
-  status: string;
-  rejectionReason?: string | null;
-}
-
 interface DashboardInvoice {
   id: string;
   documentNumber: string;
@@ -171,13 +151,6 @@ interface DashboardClient {
   totals: { pending: number; overdue: number; paid: number };
 }
 
-interface CatalogItem {
-  id: string;
-  description: string;
-  unitRate: number;
-  taxable: boolean;
-}
-
 interface ExpenseRow {
   id: string;
   title: string;
@@ -185,6 +158,8 @@ interface ExpenseRow {
   amount: number;
   expenseDate: string;
 }
+
+const EMPTY_EXPENSES: ExpenseRow[] = [];
 
 interface ApiKeyRow {
   id: string;
@@ -213,8 +188,7 @@ export function DashboardClient({
 
   const [invoices, setInvoices] = useState<DashboardInvoice[]>([]);
   const [clients, setClients] = useState<DashboardClient[]>([]);
-  const [items, setItems] = useState<CatalogItem[]>([]);
-  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+  const expenses = EMPTY_EXPENSES;
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [entitlements, setEntitlements] = useState<UserEntitlements | null>(
     null
@@ -233,12 +207,7 @@ export function DashboardClient({
   const [cancellingSub, setCancellingSub] = useState(false);
   const [cancelNotice, setCancelNotice] = useState<string | null>(null);
 
-  // Forms for Catalog Items, Expenses, and API Keys
-  const [itemDesc, setItemDesc] = useState("");
-  const [itemRate, setItemRate] = useState("");
-  const [expTitle, setExpTitle] = useState("");
-  const [expCategory, setExpCategory] = useState("Software & Hosting");
-  const [expAmount, setExpAmount] = useState("");
+  // Form state for API Keys
   const [newKeyName, setNewKeyName] = useState("");
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -251,15 +220,8 @@ export function DashboardClient({
   const [selectedCalDate, setSelectedCalDate] = useState<string | null>(null);
   const [calFilter, setCalFilter] = useState<"active" | "all">("active");
   const [eftPlan, setEftPlan] = useState<"STANDARD" | "PRO">("PRO");
-  const [eftRef, setEftRef] = useState("");
   const [eftSubmitting, setEftSubmitting] = useState(false);
-  const [eftSentMsg, setEftSentMsg] = useState<string | null>(null);
   const [eftErrorMsg, setEftErrorMsg] = useState<string | null>(null);
-  const [eftReferenceCode, setEftReferenceCode] = useState("");
-  const [eftPendingRequest, setEftPendingRequest] =
-    useState<EftPendingRequest | null>(null);
-  const [eftRejectedRequest, setEftRejectedRequest] =
-    useState<EftRejectedRequest | null>(null);
   const [adminData, setAdminData] = useState<AdminOverviewData | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminBusyId, setAdminBusyId] = useState<string | null>(null);
@@ -364,13 +326,11 @@ export function DashboardClient({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, cliRes, entRes, keyRes, catRes, profRes, notifRes] =
+      const [invRes, cliRes, entRes, profRes, notifRes] =
         await Promise.all([
           fetch("/api/v1/invoices"),
           fetch("/api/v1/clients"),
           fetch("/api/entitlements"),
-          fetch("/api/keys"),
-          fetch("/api/catalog"),
           fetch("/api/profile"),
           fetch("/api/notifications"),
         ]);
@@ -397,39 +357,6 @@ export function DashboardClient({
             .finally(() => setAdminLoading(false));
         }
       }
-      fetch(`/api/subscription/eft-request?plan=${eftPlan}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then(
-          (
-            d: {
-              referenceCode?: string;
-              pendingRequest?: EftPendingRequest | null;
-              latestRejectedRequest?: EftRejectedRequest | null;
-            } | null
-          ) => {
-            if (d?.referenceCode) {
-              setEftReferenceCode(d.referenceCode);
-              setEftRef(d.referenceCode);
-            }
-            if (d) {
-              setEftPendingRequest(d.pendingRequest ?? null);
-              setEftRejectedRequest(d.latestRejectedRequest ?? null);
-            }
-          }
-        )
-        .catch(() => {});
-      if (keyRes.ok) {
-        const k = (await keyRes.json()) as { keys: ApiKeyRow[] };
-        setKeys(k.keys ?? []);
-      }
-      if (catRes.ok) {
-        const cat = (await catRes.json()) as {
-          items: CatalogItem[];
-          expenses: ExpenseRow[];
-        };
-        setItems(cat.items ?? []);
-        setExpenses(cat.expenses ?? []);
-      }
       if (profRes.ok) {
         const p = (await profRes.json()) as { profile: BusinessProfile | null };
         setProfile(p.profile);
@@ -453,30 +380,18 @@ export function DashboardClient({
     }
   }, [isLoaded, isSignedIn, loadData]);
 
+  // Lazy-load API keys only when a Pro user visits the Developer section
   useEffect(() => {
-    if (!isSignedIn) return;
-    fetch(`/api/subscription/eft-request?plan=${eftPlan}`)
+    if (!isSignedIn || section !== "developer" || !entitlements?.canSendToClient) {
+      return;
+    }
+    fetch("/api/keys")
       .then((r) => (r.ok ? r.json() : null))
-      .then(
-          (
-            d: {
-              referenceCode?: string;
-              pendingRequest?: EftPendingRequest | null;
-              latestRejectedRequest?: EftRejectedRequest | null;
-            } | null
-          ) => {
-            if (d?.referenceCode) {
-              setEftReferenceCode(d.referenceCode);
-              setEftRef(d.referenceCode);
-            }
-            if (d) {
-              setEftPendingRequest(d.pendingRequest ?? null);
-              setEftRejectedRequest(d.latestRejectedRequest ?? null);
-            }
-          }
-      )
+      .then((k: { keys?: ApiKeyRow[] } | null) => {
+        if (k?.keys) setKeys(k.keys);
+      })
       .catch(() => {});
-  }, [isSignedIn, eftPlan]);
+  }, [isSignedIn, section, entitlements?.canSendToClient]);
 
   useEffect(() => {
     if (entitlements?.subscriptionStatus === "expired") {
@@ -541,52 +456,6 @@ export function DashboardClient({
       showToast("Payments & EFT settings saved.");
     } finally {
       setSavingProfile(false);
-    }
-  }
-
-  async function handleSubmitEftUpgrade(e: React.FormEvent) {
-    e.preventDefault();
-    setEftErrorMsg(null);
-    const trimmedProof = eftRef.trim();
-    if (!trimmedProof) {
-      setEftErrorMsg(
-        "Please enter your bank or PayShap payment reference before submitting."
-      );
-      return;
-    }
-
-    setEftSubmitting(true);
-    try {
-      const res = await fetch("/api/subscription/eft-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan: eftPlan,
-          referenceCode: eftReferenceCode,
-          bankProofRef: trimmedProof,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        request?: EftPendingRequest;
-      };
-      if (!res.ok || !data.ok || !data.request) {
-        setEftErrorMsg(
-          data.error ||
-            "Unable to submit upgrade request. Please WhatsApp or call +27 79 174 0427."
-        );
-        return;
-      }
-      setEftPendingRequest(data.request);
-      setEftRejectedRequest(null);
-      setEftSentMsg(
-        `Request submitted for ${data.request.plan} (Ref: ${data.request.referenceCode}). We'll verify your PayShap deposit and activate your plan shortly.`
-      );
-      setEftRef("");
-      showToast("PayShap upgrade request sent!");
-    } finally {
-      setEftSubmitting(false);
     }
   }
 
@@ -962,58 +831,6 @@ export function DashboardClient({
     }
   }
 
-  async function handleAddCatalogItem(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/catalog", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "item",
-        description: itemDesc,
-        unitRate: parseFloat(itemRate) || 0,
-      }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { item: CatalogItem };
-      setItems((prev) => [data.item, ...prev]);
-      setItemDesc("");
-      setItemRate("");
-      showToast("Saved catalog item.");
-    }
-  }
-
-  async function handleAddExpense(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/catalog", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "expense",
-        title: expTitle,
-        category: expCategory,
-        amount: parseFloat(expAmount) || 0,
-      }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { expense: ExpenseRow };
-      setExpenses((prev) => [data.expense, ...prev]);
-      setExpTitle("");
-      setExpAmount("");
-      showToast("Logged expense.");
-    }
-  }
-
-  async function handleDeleteCatalog(kind: "item" | "expense", id: string) {
-    await fetch(`/api/catalog?kind=${kind}&id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (kind === "item") {
-      setItems((prev) => prev.filter((i) => i.id !== id));
-    } else {
-      setExpenses((prev) => prev.filter((e) => e.id !== id));
-    }
-  }
-
   async function handleCreateKey(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/keys", {
@@ -1028,7 +845,11 @@ export function DashboardClient({
     }
     setNewKeyValue(data.apiKey);
     setNewKeyName("");
-    await loadData();
+    const keysRes = await fetch("/api/keys");
+    if (keysRes.ok) {
+      const kData = (await keysRes.json()) as { keys?: ApiKeyRow[] };
+      setKeys(kData.keys ?? []);
+    }
   }
 
   async function handleRevokeKey(id: string) {
@@ -1071,7 +892,6 @@ export function DashboardClient({
   const pendingTotal = pendingList.reduce((s, i) => s + i.total, 0);
   const overdueTotal = overdueList.reduce((s, i) => s + i.total, 0);
   const paidTotal = paidList.reduce((s, i) => s + i.total, 0);
-  const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0);
 
   const navItems: {
     group: string;
@@ -1460,7 +1280,7 @@ export function DashboardClient({
                   Sign in to access your RobQTech Billing Dashboard
                 </h1>
                 <p className="mt-1 text-sm text-slate-600">
-                  Manage invoices, quotes, clients, expenses, and automated
+                  Manage invoices, quotes, clients, and automated
                   overdue follow-ups.
                 </p>
                 <div className="mt-4">

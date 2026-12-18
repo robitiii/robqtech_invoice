@@ -7,6 +7,7 @@ import {
 } from "@/lib/entitlements";
 import { calculateInvoiceTotals } from "@/lib/invoice-utils";
 import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
+import { sanitizeHttpsUrl } from "@/lib/security";
 import { Invoice, SavedInvoiceSummary } from "@/types/invoice";
 
 export async function GET() {
@@ -63,9 +64,16 @@ export async function POST(req: NextRequest) {
     // Enforce Standard/Pro guardrails on branding, logo, & pay-now
     const sanitizedInvoice = applyEntitlementsToInvoice(inv, entitlements);
 
-    const existing = await sql`
-      SELECT id FROM invoices WHERE id = ${sanitizedInvoice.id} AND user_id = ${userId} LIMIT 1
-    `;
+    const rawId = (sanitizedInvoice.id || "").trim();
+    const hasValidId =
+      rawId !== "draft-default" && /^[a-zA-Z0-9_-]{4,64}$/.test(rawId);
+    const invoiceId = hasValidId ? rawId : `inv_${crypto.randomUUID()}`;
+
+    const existing = hasValidId
+      ? await sql`
+          SELECT id FROM invoices WHERE id = ${invoiceId} AND user_id = ${userId} LIMIT 1
+        `
+      : [];
 
     // Enforce Free tier 5-invoice cloud save limit on NEW invoices
     if (
@@ -82,14 +90,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const invoiceId =
-      sanitizedInvoice.id === "draft-default"
-        ? `inv_${crypto.randomUUID().slice(0, 12)}`
-        : sanitizedInvoice.id;
-
+    const safePayNowUrl = sanitizeHttpsUrl(sanitizedInvoice.payNowUrl);
     const finalInvoice: Invoice = {
       ...sanitizedInvoice,
       id: invoiceId,
+      payNowUrl: safePayNowUrl ?? "",
       updatedAt: new Date().toISOString(),
     };
 
@@ -98,7 +103,7 @@ export async function POST(req: NextRequest) {
     const payload = JSON.stringify(finalInvoice);
     const dueDate = finalInvoice.dueDate || null;
 
-    await sql`
+    const upserted = await sql`
       INSERT INTO invoices (
         id, user_id, document_number, document_type, status,
         client_name, client_email, currency, total_cents,
@@ -115,7 +120,7 @@ export async function POST(req: NextRequest) {
         ${finalInvoice.currency},
         ${totalCents},
         ${payload}::jsonb,
-        ${finalInvoice.payNowEnabled ? finalInvoice.payNowUrl || null : null},
+        ${finalInvoice.payNowEnabled ? safePayNowUrl : null},
         ${dueDate}::date,
         NOW()
       )
@@ -132,7 +137,16 @@ export async function POST(req: NextRequest) {
         payment_link_url = EXCLUDED.payment_link_url,
         due_date = EXCLUDED.due_date,
         updated_at = NOW()
+      WHERE invoices.user_id = ${userId}
+      RETURNING id
     `;
+
+    if (upserted.length === 0) {
+      return NextResponse.json(
+        { error: "Forbidden: invoice ID belongs to another account." },
+        { status: 403 }
+      );
+    }
 
     return NextResponse.json({ ok: true, invoice: finalInvoice }, { status: 200 });
   } catch (err) {

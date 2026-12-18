@@ -42,3 +42,9 @@ next-env.d.ts
 
 .vercel
 .env*
+
+.venv/
+
+my-video/
+videos/
+scratch/
