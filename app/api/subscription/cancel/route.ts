@@ -2,6 +2,7 @@ import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { getUserEntitlements } from "@/lib/entitlements";
+import { cancelPayFastSubscription, isPayFastConfigured } from "@/lib/payfast";
 
 /**
  * Cancel Anytime endpoint: sets the user's subscription or trial to canceled
@@ -15,6 +16,27 @@ export async function POST() {
 
   await ensureSchema();
   const sql = getSql();
+
+  const existing = await sql`
+    SELECT gateway_subscription_code
+    FROM subscriptions
+    WHERE user_id = ${userId}
+    LIMIT 1
+  `;
+  const payfastToken = existing[0]?.gateway_subscription_code
+    ? String(existing[0].gateway_subscription_code)
+    : null;
+
+  if (payfastToken && isPayFastConfigured()) {
+    try {
+      const pfRes = await cancelPayFastSubscription(payfastToken);
+      if (!pfRes.ok) {
+        console.warn("PayFast cancel API returned status:", pfRes.status);
+      }
+    } catch (err) {
+      console.warn("PayFast cancel API error:", err);
+    }
+  }
 
   await sql`
     INSERT INTO subscriptions (user_id, plan, status, updated_at)

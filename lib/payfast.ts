@@ -51,9 +51,9 @@ export function verifyPayFastSignature(
 }
 
 export function isPayFastConfigured(): boolean {
-  return Boolean(
-    process.env.PAYFAST_MERCHANT_ID && process.env.PAYFAST_MERCHANT_KEY
-  );
+  const merchantId = process.env.PAYFAST_MERCHANT_ID?.trim();
+  const merchantKey = process.env.PAYFAST_MERCHANT_KEY?.trim();
+  return Boolean(merchantId && merchantKey);
 }
 
 export function buildPayFastSubscription({
@@ -69,10 +69,10 @@ export function buildPayFastSubscription({
   amountZar: number;
   origin: string;
 }): PayFastCheckoutResult {
-  const merchantId = process.env.PAYFAST_MERCHANT_ID ?? "";
-  const merchantKey = process.env.PAYFAST_MERCHANT_KEY ?? "";
-  const passphrase = process.env.PAYFAST_PASSPHRASE;
-  const isSandbox = process.env.PAYFAST_SANDBOX === "true";
+  const merchantId = process.env.PAYFAST_MERCHANT_ID?.trim() ?? "";
+  const merchantKey = process.env.PAYFAST_MERCHANT_KEY?.trim() ?? "";
+  const passphrase = process.env.PAYFAST_PASSPHRASE?.trim();
+  const isSandbox = process.env.PAYFAST_SANDBOX?.trim() === "true";
 
   const billingDate = new Date().toISOString().slice(0, 10);
   const amountStr = amountZar.toFixed(2);
@@ -108,4 +108,53 @@ export function buildPayFastSubscription({
       : "https://www.payfast.co.za/eng/process",
     fields,
   };
+}
+
+/**
+ * Cancels an active recurring subscription on PayFast via its subscription token.
+ */
+export async function cancelPayFastSubscription(
+  token: string
+): Promise<{ ok: boolean; status: number; message?: string }> {
+  const merchantId = process.env.PAYFAST_MERCHANT_ID?.trim() ?? "";
+  const passphrase = process.env.PAYFAST_PASSPHRASE?.trim() ?? "";
+  const isSandbox = process.env.PAYFAST_SANDBOX?.trim() === "true";
+
+  if (!merchantId || !token.trim()) {
+    return { ok: false, status: 400, message: "Missing merchantId or token" };
+  }
+
+  const timestamp = new Date().toISOString().split(".")[0] + "+00:00";
+  const headersData: Record<string, string> = {
+    "merchant-id": merchantId,
+    version: "v1",
+    timestamp,
+  };
+
+  const payloadToSign: Record<string, string> = {
+    ...headersData,
+    ...(isSandbox ? { testing: "true" } : {}),
+    ...(passphrase ? { passphrase } : {}),
+  };
+
+  const queryString = Object.keys(payloadToSign)
+    .sort()
+    .map((k) => `${k}=${encodePayFastValue(payloadToSign[k])}`)
+    .join("&");
+
+  const signature = crypto.createHash("md5").update(queryString).digest("hex");
+  const url = `https://api.payfast.co.za/subscriptions/${encodeURIComponent(
+    token.trim()
+  )}/cancel${isSandbox ? "?testing=true" : ""}`;
+
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: {
+      ...headersData,
+      signature,
+      "Content-Type": "application/json",
+    },
+  });
+
+  return { ok: res.ok, status: res.status };
 }

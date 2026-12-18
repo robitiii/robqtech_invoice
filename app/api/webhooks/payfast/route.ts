@@ -16,13 +16,13 @@ export async function POST(req: NextRequest) {
       params[k] = v;
     }
 
-    const passphrase = process.env.PAYFAST_PASSPHRASE;
+    const passphrase = process.env.PAYFAST_PASSPHRASE?.trim();
     if (!verifyPayFastSignature(params, passphrase)) {
       console.warn("PayFast ITN: Invalid signature");
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
     }
 
-    const expectedMerchantId = process.env.PAYFAST_MERCHANT_ID;
+    const expectedMerchantId = process.env.PAYFAST_MERCHANT_ID?.trim();
     if (expectedMerchantId && params.merchant_id !== expectedMerchantId) {
       console.warn("PayFast ITN: Merchant ID mismatch");
       return NextResponse.json({ error: "Invalid merchant" }, { status: 400 });
@@ -39,6 +39,24 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    const expectedAmount = plan === "PRO" ? 89.99 : 29.99;
+    if (params.amount_gross) {
+      const gross = Number.parseFloat(params.amount_gross);
+      if (!Number.isFinite(gross) || Math.abs(gross - expectedAmount) > 0.01) {
+        console.warn("PayFast ITN: Amount mismatch", {
+          plan,
+          gross: params.amount_gross,
+        });
+        return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
+      }
+    }
+
+    console.info("PayFast ITN verified:", {
+      paymentStatus,
+      plan,
+      pfPaymentId: params.pf_payment_id ?? null,
+    });
 
     await ensureSchema();
     const sql = getSql();
