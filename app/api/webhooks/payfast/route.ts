@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
-import { verifyPayFastSignature } from "@/lib/payfast";
+import {
+  validatePayFastItnWithServer,
+  verifyPayFastItnRaw,
+} from "@/lib/payfast";
 import { sendSubscriptionWelcomeEmail } from "@/lib/subscription-email";
 
 /**
@@ -17,9 +20,20 @@ export async function POST(req: NextRequest) {
     }
 
     const passphrase = process.env.PAYFAST_PASSPHRASE?.trim();
-    if (!verifyPayFastSignature(params, passphrase)) {
+    const isSandbox = process.env.PAYFAST_SANDBOX?.trim() === "true";
+
+    if (!verifyPayFastItnRaw(rawBody, passphrase)) {
       console.warn("PayFast ITN: Invalid signature");
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+    }
+
+    const serverValid = await validatePayFastItnWithServer(rawBody, isSandbox);
+    if (!serverValid) {
+      console.warn("PayFast ITN: PayFast server validation failed");
+      return NextResponse.json(
+        { error: "Server validation failed" },
+        { status: 400 }
+      );
     }
 
     const expectedMerchantId = process.env.PAYFAST_MERCHANT_ID?.trim();

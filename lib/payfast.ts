@@ -52,6 +52,72 @@ export function verifyPayFastSignature(
   return expectedSig === receivedSig;
 }
 
+export function verifyPayFastItnRaw(
+  rawBody: string,
+  passphrase?: string
+): boolean {
+  if (!rawBody) return false;
+
+  const rawPairs = rawBody.split("&").filter(Boolean);
+  let receivedSig = "";
+  const allPairs: string[] = [];
+  const nonEmptyPairs: string[] = [];
+
+  for (const pair of rawPairs) {
+    const eqIdx = pair.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = pair.slice(0, eqIdx);
+    const val = pair.slice(eqIdx + 1);
+    if (key === "signature") {
+      receivedSig = decodeURIComponent(val).trim().toLowerCase();
+      continue;
+    }
+    allPairs.push(pair);
+    if (val !== "") {
+      nonEmptyPairs.push(pair);
+    }
+  }
+
+  if (!receivedSig) return false;
+
+  const trimmedPass = passphrase?.trim() ?? "";
+  const passSuffix = trimmedPass
+    ? `&passphrase=${encodePayFastValue(trimmedPass)}`
+    : "";
+
+  const candidates = [
+    allPairs.join("&") + passSuffix,
+    nonEmptyPairs.join("&") + passSuffix,
+  ];
+
+  return candidates.some(
+    (str) => crypto.createHash("md5").update(str).digest("hex") === receivedSig
+  );
+}
+
+export async function validatePayFastItnWithServer(
+  rawBody: string,
+  isSandbox: boolean
+): Promise<boolean> {
+  const url = isSandbox
+    ? "https://sandbox.payfast.co.za/eng/query/validate"
+    : "https://www.payfast.co.za/eng/query/validate";
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: rawBody,
+    });
+    if (!res.ok) return false;
+    const text = (await res.text()).trim();
+    return text === "VALID";
+  } catch (err) {
+    console.warn("PayFast server validation request error:", err);
+    return false;
+  }
+}
+
 export function isPayFastConfigured(): boolean {
   const merchantId = process.env.PAYFAST_MERCHANT_ID?.trim();
   const merchantKey = process.env.PAYFAST_MERCHANT_KEY?.trim();

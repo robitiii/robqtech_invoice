@@ -208,6 +208,63 @@ export default function WorkspacePage() {
     };
   }, [isSignedIn, userLoaded, hydrated, refreshEntitlements]);
 
+  // Refresh entitlements & show confirmation when returning from PayFast checkout
+  useEffect(() => {
+    if (!hydrated || !userLoaded) return;
+    const params = new URLSearchParams(window.location.search);
+    const checkoutStatus = params.get("checkout");
+    if (!checkoutStatus) return;
+
+    // Clean query param so reloads don't re-trigger the banner
+    params.delete("checkout");
+    const cleanUrl =
+      window.location.pathname +
+      (params.toString() ? `?${params.toString()}` : "");
+    window.history.replaceState({}, "", cleanUrl);
+
+    if (checkoutStatus === "cancelled") {
+      showToast("PayFast checkout was cancelled. Your current plan is unchanged.");
+      return;
+    }
+
+    if (checkoutStatus === "success") {
+      let cancelled = false;
+      (async () => {
+        showToast("Payment received! Confirming your subscription...");
+        const first = await refreshEntitlements();
+        if (cancelled) return;
+        if (first && first.plan !== "FREE") {
+          showToast(
+            `Payment received! Your ${
+              first.plan === "PRO" ? "Pro" : "Standard"
+            } plan is now active.`
+          );
+          return;
+        }
+        // Retry once after 2s in case the PayFast ITN webhook is still completing
+        setTimeout(async () => {
+          if (cancelled) return;
+          const retry = await refreshEntitlements();
+          if (cancelled) return;
+          if (retry && retry.plan !== "FREE") {
+            showToast(
+              `Payment received! Your ${
+                retry.plan === "PRO" ? "Pro" : "Standard"
+              } plan is now active.`
+            );
+          } else {
+            showToast(
+              "Payment received! Refresh in a moment if your plan hasn't updated yet."
+            );
+          }
+        }, 2000);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [hydrated, userLoaded, refreshEntitlements]);
+
   // Auto-save local draft whenever invoice changes
   useEffect(() => {
     if (!hydrated) return;
