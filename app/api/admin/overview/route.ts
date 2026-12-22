@@ -1,8 +1,48 @@
 import crypto from "node:crypto";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
+import type { User } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { isAdminEmail } from "@/lib/entitlements";
+
+interface AdminUserRecord {
+  userId: string;
+  userEmail: string;
+  fullName: string;
+  businessName: string;
+  plan: string;
+  status: string;
+  effectiveBadge: string;
+  isOwner: boolean;
+  currentPeriodEnd: string | null;
+  invoiceCount: number;
+  updatedAt: string | null;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+}
+
+async function fetchAllClerkUsers(): Promise<User[]> {
+  try {
+    const client = await clerkClient();
+    const collected: User[] = [];
+    const pageSize = 500;
+    const maxPages = 4; // 2,000 users cap
+
+    for (let page = 0; page < maxPages; page++) {
+      const res = await client.users.getUserList({
+        limit: pageSize,
+        offset: page * pageSize,
+        orderBy: "-created_at",
+      });
+      collected.push(...res.data);
+      if (res.data.length < pageSize) break;
+    }
+    return collected;
+  } catch (err) {
+    console.warn("Admin overview: Clerk user list fetch failed:", err);
+    return [];
+  }
+}
 
 async function requireAdmin() {
   const { userId } = await auth();
@@ -27,37 +67,45 @@ export async function GET() {
   await ensureSchema();
   const sql = getSql();
 
-  const userRows = await sql`
-    WITH all_users AS (
-      SELECT user_id FROM subscriptions
-      UNION
-      SELECT user_id FROM invoices
-      UNION
-      SELECT user_id FROM eft_upgrade_requests
-    ),
-    inv_counts AS (
-      SELECT user_id, COUNT(*)::int AS invoice_count
-      FROM invoices
-      GROUP BY user_id
-    )
-    SELECT
-      u.user_id,
-      COALESCE(s.plan, 'FREE') AS plan,
-      COALESCE(s.status, 'none') AS status,
-      s.current_period_end,
-      COALESCE(NULLIF(s.user_email, ''), bp.profile_json->>'email', '') AS user_email,
-      COALESCE(bp.profile_json->>'name', '') AS business_name,
-      COALESCE(ic.invoice_count, 0) AS invoice_count,
-      s.updated_at
-    FROM all_users u
-    LEFT JOIN subscriptions s ON s.user_id = u.user_id
-    LEFT JOIN business_profiles bp ON bp.user_id = u.user_id
-    LEFT JOIN inv_counts ic ON ic.user_id = u.user_id
-    ORDER BY s.updated_at DESC NULLS LAST, ic.invoice_count DESC
-  `;
+  const [userRows, clerkUsers] = await Promise.all([
+    sql`
+      WITH all_users AS (
+        SELECT user_id FROM subscriptions
+        UNION
+        SELECT user_id FROM invoices
+        UNION
+        SELECT user_id FROM eft_upgrade_requests
+        UNION
+        SELECT user_id FROM business_profiles
+        UNION
+        SELECT user_id FROM payfast_checkouts
+      ),
+      inv_counts AS (
+        SELECT user_id, COUNT(*)::int AS invoice_count
+        FROM invoices
+        GROUP BY user_id
+      )
+      SELECT
+        u.user_id,
+        COALESCE(s.plan, 'FREE') AS plan,
+        COALESCE(s.status, 'none') AS status,
+        s.current_period_end,
+        COALESCE(NULLIF(s.user_email, ''), bp.profile_json->>'email', '') AS user_email,
+        COALESCE(bp.profile_json->>'name', '') AS business_name,
+        COALESCE(ic.invoice_count, 0) AS invoice_count,
+        s.updated_at
+      FROM all_users u
+      LEFT JOIN subscriptions s ON s.user_id = u.user_id
+      LEFT JOIN business_profiles bp ON bp.user_id = u.user_id
+      LEFT JOIN inv_counts ic ON ic.user_id = u.user_id
+    `,
+    fetchAllClerkUsers(),
+  ]);
 
   const nowMs = Date.now();
-  const users = userRows.map((r) => {
+  const userMap = new Map<string, AdminUserRecord>();
+
+  for (const r of userRows) {
     const uid = String(r.user_id);
     const userEmail = String(r.user_email || "");
     const isOwner = uid === gate.userId || isAdminEmail(userEmail);
@@ -87,9 +135,10 @@ export async function GET() {
       }
     }
 
-    return {
+    userMap.set(uid, {
       userId: uid,
       userEmail,
+      fullName: "",
       businessName: String(r.business_name || ""),
       plan: isOwner ? "PRO" : rawPlan,
       status: isOwner ? "active" : rawStatus,
@@ -100,7 +149,74 @@ export async function GET() {
       updatedAt: r.updated_at
         ? new Date(String(r.updated_at)).toISOString()
         : null,
-    };
+      createdAt: null,
+      lastSignInAt: null,
+    });
+  }
+
+  for (const cu of clerkUsers) {
+    const uid = cu.id;
+    const clerkEmail =
+      cu.primaryEmailAddress?.emailAddress ??
+      cu.emailAddresses?.[0]?.emailAddress ??
+      "";
+    const fullName = [cu.firstName, cu.lastName].filter(Boolean).join(" ").trim();
+    const createdAt = cu.createdAt
+      ? new Date(cu.createdAt).toISOString()
+      : null;
+    const lastSignInAt = cu.lastSignInAt
+      ? new Date(cu.lastSignInAt).toISOString()
+      : null;
+
+    const existing = userMap.get(uid);
+    if (existing) {
+      const finalEmail = existing.userEmail || clerkEmail;
+      const isOwner =
+        existing.isOwner || uid === gate.userId || isAdminEmail(finalEmail);
+      userMap.set(uid, {
+        ...existing,
+        userEmail: finalEmail,
+        fullName,
+        isOwner,
+        plan: isOwner ? "PRO" : existing.plan,
+        status: isOwner ? "active" : existing.status,
+        effectiveBadge: isOwner ? "OWNER" : existing.effectiveBadge,
+        currentPeriodEnd: isOwner ? null : existing.currentPeriodEnd,
+        createdAt,
+        lastSignInAt,
+      });
+    } else {
+      const isOwner = uid === gate.userId || isAdminEmail(clerkEmail);
+      userMap.set(uid, {
+        userId: uid,
+        userEmail: clerkEmail,
+        fullName,
+        businessName: "",
+        plan: isOwner ? "PRO" : "FREE",
+        status: isOwner ? "active" : "none",
+        effectiveBadge: isOwner ? "OWNER" : "FREE",
+        isOwner,
+        currentPeriodEnd: null,
+        invoiceCount: 0,
+        updatedAt: null,
+        createdAt,
+        lastSignInAt,
+      });
+    }
+  }
+
+  const users = Array.from(userMap.values()).sort((a, b) => {
+    const aMax = Math.max(
+      a.lastSignInAt ? new Date(a.lastSignInAt).getTime() : 0,
+      a.createdAt ? new Date(a.createdAt).getTime() : 0,
+      a.updatedAt ? new Date(a.updatedAt).getTime() : 0
+    );
+    const bMax = Math.max(
+      b.lastSignInAt ? new Date(b.lastSignInAt).getTime() : 0,
+      b.createdAt ? new Date(b.createdAt).getTime() : 0,
+      b.updatedAt ? new Date(b.updatedAt).getTime() : 0
+    );
+    return bMax - aMax;
   });
 
   const requestRows = await sql`
@@ -127,15 +243,24 @@ export async function GET() {
   }));
 
   const customers = users.filter((u) => !u.isOwner);
+  const last24hMs = nowMs - 24 * 60 * 60 * 1000;
   const activeProCount = customers.filter(
     (u) => u.effectiveBadge === "PRO"
   ).length;
   const activeStandardCount = customers.filter(
     (u) => u.effectiveBadge === "STANDARD"
   ).length;
+  const freeUsers = customers.filter((u) => u.effectiveBadge === "FREE").length;
+  const signedInLast24h = customers.filter((u) => {
+    const lastSeenMs = u.lastSignInAt ? new Date(u.lastSignInAt).getTime() : 0;
+    const joinedMs = u.createdAt ? new Date(u.createdAt).getTime() : 0;
+    return lastSeenMs >= last24hMs || joinedMs >= last24hMs;
+  }).length;
 
   const stats = {
     totalUsers: customers.length,
+    freeUsers,
+    signedInLast24h,
     activePaid: activeProCount + activeStandardCount,
     activeTrials: customers.filter((u) => u.effectiveBadge === "PRO TRIAL")
       .length,

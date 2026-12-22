@@ -86,6 +86,8 @@ export type { NavSection };
 interface AdminOverviewData {
   stats: {
     totalUsers: number;
+    freeUsers?: number;
+    signedInLast24h?: number;
     activePaid: number;
     activeTrials: number;
     expiredOrCanceled: number;
@@ -96,6 +98,7 @@ interface AdminOverviewData {
   users: {
     userId: string;
     userEmail: string;
+    fullName?: string;
     businessName: string;
     plan: string;
     status: string;
@@ -104,6 +107,8 @@ interface AdminOverviewData {
     currentPeriodEnd: string | null;
     invoiceCount: number;
     updatedAt: string | null;
+    createdAt?: string | null;
+    lastSignInAt?: string | null;
   }[];
   requests: {
     id: string;
@@ -231,6 +236,10 @@ export function DashboardClient({
     "all" | "pending" | "approved" | "rejected"
   >("all");
   const [ledgerSearch, setLedgerSearch] = useState("");
+  const [adminUserSearch, setAdminUserSearch] = useState("");
+  const [adminUserFilter, setAdminUserFilter] = useState<
+    "all" | "free" | "trial" | "paid"
+  >("all");
   const [showExpiredModal, setShowExpiredModal] = useState(false);
   const [expiredBannerDismissed, setExpiredBannerDismissed] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -3653,7 +3662,19 @@ export function DashboardClient({
                         </div>
                       ) : (
                         <>
-                          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+                            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <p className="text-[11px] font-semibold uppercase text-slate-500">
+                                Total Users
+                              </p>
+                              <p className="mt-1 text-2xl font-bold text-slate-900">
+                                {adminData?.stats.totalUsers ?? 0}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                {adminData?.stats.signedInLast24h ?? 0} active 24h &bull;{" "}
+                                {adminData?.stats.freeUsers ?? 0} free
+                              </p>
+                            </div>
                             <div className="rounded-2xl border border-slate-200 bg-white p-4">
                               <p className="text-[11px] font-semibold uppercase text-slate-500">
                                 Estimated MRR
@@ -3916,135 +3937,253 @@ export function DashboardClient({
                           </div>
 
                           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                            <h2 className="text-sm font-bold text-slate-900">
-                              All Users &amp; Subscriptions
-                            </h2>
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-left text-xs">
-                                <thead>
-                                  <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                                    <th className="py-2 pr-3">User / Business</th>
-                                    <th className="py-2 pr-3">Plan Status</th>
-                                    <th className="py-2 pr-3">Docs</th>
-                                    <th className="py-2 pr-3">Period End</th>
-                                    <th className="py-2">Admin Actions</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                  {(adminData?.users ?? []).map((u) => (
-                                    <tr key={u.userId}>
-                                      <td className="py-2.5 pr-3">
-                                        <p className="font-semibold text-slate-900">
-                                          {u.businessName ||
-                                            u.userEmail ||
-                                            u.userId}
-                                        </p>
-                                        {u.userEmail && (
-                                          <p className="text-[11px] text-slate-500">
-                                            {u.userEmail}
-                                          </p>
-                                        )}
-                                      </td>
-                                      <td className="py-2.5 pr-3">
-                                        <span
-                                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                                            u.effectiveBadge === "OWNER"
-                                              ? "bg-[#0b1120] text-white"
-                                              : u.effectiveBadge === "PRO" ||
-                                                  u.effectiveBadge ===
-                                                    "STANDARD"
-                                                ? "bg-emerald-100 text-[#065f46]"
-                                                : u.effectiveBadge ===
-                                                    "PRO TRIAL"
-                                                  ? "bg-sky-100 text-[#0284c7]"
-                                                  : u.effectiveBadge ===
-                                                      "EXPIRED"
-                                                    ? "bg-amber-100 text-amber-800"
-                                                    : u.effectiveBadge ===
-                                                        "CANCELED"
-                                                      ? "bg-rose-100 text-rose-700"
-                                                      : "bg-slate-100 text-slate-600"
-                                          }`}
-                                        >
-                                          {u.effectiveBadge}
-                                        </span>
-                                      </td>
-                                      <td className="py-2.5 pr-3 font-mono text-slate-700">
-                                        {u.invoiceCount}
-                                      </td>
-                                      <td className="py-2.5 pr-3 text-slate-500">
-                                        {u.isOwner
-                                          ? "Unlimited"
-                                          : u.currentPeriodEnd
-                                            ? formatDisplayDate(
-                                                u.currentPeriodEnd.slice(0, 10)
-                                              )
-                                            : "—"}
-                                      </td>
-                                      <td className="py-2.5">
-                                        {u.isOwner ? (
-                                          <span className="text-[11px] text-slate-400">
-                                            Platform Owner
-                                          </span>
+                            {(() => {
+                              const uq = adminUserSearch.trim().toLowerCase();
+                              const filteredUsers = (adminData?.users ?? []).filter(
+                                (u) => {
+                                  if (
+                                    adminUserFilter === "free" &&
+                                    u.effectiveBadge !== "FREE"
+                                  ) {
+                                    return false;
+                                  }
+                                  if (
+                                    adminUserFilter === "trial" &&
+                                    u.effectiveBadge !== "PRO TRIAL"
+                                  ) {
+                                    return false;
+                                  }
+                                  if (
+                                    adminUserFilter === "paid" &&
+                                    u.effectiveBadge !== "PRO" &&
+                                    u.effectiveBadge !== "STANDARD"
+                                  ) {
+                                    return false;
+                                  }
+                                  if (!uq) return true;
+                                  return (
+                                    (u.businessName || "")
+                                      .toLowerCase()
+                                      .includes(uq) ||
+                                    (u.fullName || "")
+                                      .toLowerCase()
+                                      .includes(uq) ||
+                                    (u.userEmail || "")
+                                      .toLowerCase()
+                                      .includes(uq) ||
+                                    u.userId.toLowerCase().includes(uq)
+                                  );
+                                }
+                              );
+                              return (
+                                <>
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <h2 className="text-sm font-bold text-slate-900">
+                                      All Users &amp; Subscriptions ({filteredUsers.length})
+                                    </h2>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <input
+                                        type="text"
+                                        placeholder="Search name, business, or email..."
+                                        value={adminUserSearch}
+                                        onChange={(e) =>
+                                          setAdminUserSearch(e.target.value)
+                                        }
+                                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                                      />
+                                      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
+                                        {(
+                                          ["all", "free", "trial", "paid"] as const
+                                        ).map((st) => (
+                                          <button
+                                            key={st}
+                                            type="button"
+                                            onClick={() => setAdminUserFilter(st)}
+                                            className={`rounded-lg px-2.5 py-1 capitalize transition ${
+                                              adminUserFilter === st
+                                                ? "bg-white text-slate-900 shadow-xs"
+                                                : "text-slate-600"
+                                            }`}
+                                          >
+                                            {st}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-xs">
+                                      <thead>
+                                        <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                                          <th className="py-2 pr-3">User / Business</th>
+                                          <th className="py-2 pr-3">Plan Status</th>
+                                          <th className="py-2 pr-3">Docs</th>
+                                          <th className="py-2 pr-3">Period End</th>
+                                          <th className="py-2 pr-3">Signed Up / Last Seen</th>
+                                          <th className="py-2">Admin Actions</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {filteredUsers.length === 0 ? (
+                                          <tr>
+                                            <td
+                                              colSpan={6}
+                                              className="py-6 text-center text-xs text-slate-500"
+                                            >
+                                              No matching users found.
+                                            </td>
+                                          </tr>
                                         ) : (
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            <button
-                                              type="button"
-                                              disabled={adminBusyId === u.userId}
-                                              onClick={() =>
-                                                handleAdminUserAction(
-                                                  u.userId,
-                                                  u.userEmail,
-                                                  "grant_pro"
-                                                )
-                                              }
-                                              className="rounded-lg bg-[#065f46] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#047857] disabled:opacity-60"
-                                            >
-                                              Grant Pro (30d)
-                                            </button>
-                                            <button
-                                              type="button"
-                                              disabled={adminBusyId === u.userId}
-                                              onClick={() =>
-                                                handleAdminUserAction(
-                                                  u.userId,
-                                                  u.userEmail,
-                                                  "grant_standard"
-                                                )
-                                              }
-                                              className="rounded-lg bg-[#0284c7] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0369a1] disabled:opacity-60"
-                                            >
-                                              Grant Std (30d)
-                                            </button>
-                                            {(u.effectiveBadge === "PRO" ||
-                                              u.effectiveBadge === "STANDARD" ||
-                                              u.effectiveBadge ===
-                                                "PRO TRIAL") && (
-                                              <button
-                                                type="button"
-                                                disabled={
-                                                  adminBusyId === u.userId
-                                                }
-                                                onClick={() =>
-                                                  handleAdminUserAction(
-                                                    u.userId,
-                                                    u.userEmail,
-                                                    "revoke"
-                                                  )
-                                                }
-                                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-                                              >
-                                                Revoke
-                                              </button>
-                                            )}
-                                          </div>
+                                          filteredUsers.map((u) => (
+                                            <tr key={u.userId}>
+                                              <td className="py-2.5 pr-3">
+                                                <p className="font-semibold text-slate-900">
+                                                  {u.businessName ||
+                                                    u.fullName ||
+                                                    u.userEmail ||
+                                                    u.userId}
+                                                </p>
+                                                {u.businessName &&
+                                                  u.fullName &&
+                                                  u.fullName !== u.businessName && (
+                                                    <p className="text-[11px] text-slate-600">
+                                                      {u.fullName}
+                                                    </p>
+                                                  )}
+                                                {u.userEmail && (
+                                                  <p className="text-[11px] text-slate-500">
+                                                    {u.userEmail}
+                                                  </p>
+                                                )}
+                                              </td>
+                                              <td className="py-2.5 pr-3">
+                                                <span
+                                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                                    u.effectiveBadge === "OWNER"
+                                                      ? "bg-[#0b1120] text-white"
+                                                      : u.effectiveBadge === "PRO" ||
+                                                          u.effectiveBadge ===
+                                                            "STANDARD"
+                                                        ? "bg-emerald-100 text-[#065f46]"
+                                                        : u.effectiveBadge ===
+                                                            "PRO TRIAL"
+                                                          ? "bg-sky-100 text-[#0284c7]"
+                                                          : u.effectiveBadge ===
+                                                              "EXPIRED"
+                                                            ? "bg-amber-100 text-amber-800"
+                                                            : u.effectiveBadge ===
+                                                                "CANCELED"
+                                                              ? "bg-rose-100 text-rose-700"
+                                                              : "bg-slate-100 text-slate-600"
+                                                  }`}
+                                                >
+                                                  {u.effectiveBadge}
+                                                </span>
+                                              </td>
+                                              <td className="py-2.5 pr-3 font-mono text-slate-700">
+                                                {u.invoiceCount}
+                                              </td>
+                                              <td className="py-2.5 pr-3 text-slate-500">
+                                                {u.isOwner
+                                                  ? "Unlimited"
+                                                  : u.currentPeriodEnd
+                                                    ? formatDisplayDate(
+                                                        u.currentPeriodEnd.slice(0, 10)
+                                                      )
+                                                    : "—"}
+                                              </td>
+                                              <td className="py-2.5 pr-3 text-[11px] text-slate-500 whitespace-nowrap">
+                                                {u.createdAt || u.lastSignInAt ? (
+                                                  <div className="space-y-0.5">
+                                                    {u.createdAt && (
+                                                      <p>
+                                                        Joined:{" "}
+                                                        {formatDisplayDate(
+                                                          u.createdAt.slice(0, 10)
+                                                        )}
+                                                      </p>
+                                                    )}
+                                                    {u.lastSignInAt && (
+                                                      <p className="text-slate-600">
+                                                        Last seen:{" "}
+                                                        {formatDisplayDate(
+                                                          u.lastSignInAt.slice(0, 10)
+                                                        )}
+                                                      </p>
+                                                    )}
+                                                  </div>
+                                                ) : (
+                                                  "—"
+                                                )}
+                                              </td>
+                                              <td className="py-2.5">
+                                                {u.isOwner ? (
+                                                  <span className="text-[11px] text-slate-400">
+                                                    Platform Owner
+                                                  </span>
+                                                ) : (
+                                                  <div className="flex flex-wrap items-center gap-1.5">
+                                                    <button
+                                                      type="button"
+                                                      disabled={adminBusyId === u.userId}
+                                                      onClick={() =>
+                                                        handleAdminUserAction(
+                                                          u.userId,
+                                                          u.userEmail,
+                                                          "grant_pro"
+                                                        )
+                                                      }
+                                                      className="rounded-lg bg-[#065f46] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#047857] disabled:opacity-60"
+                                                    >
+                                                      Grant Pro (30d)
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      disabled={adminBusyId === u.userId}
+                                                      onClick={() =>
+                                                        handleAdminUserAction(
+                                                          u.userId,
+                                                          u.userEmail,
+                                                          "grant_standard"
+                                                        )
+                                                      }
+                                                      className="rounded-lg bg-[#0284c7] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0369a1] disabled:opacity-60"
+                                                    >
+                                                      Grant Std (30d)
+                                                    </button>
+                                                    {(u.effectiveBadge === "PRO" ||
+                                                      u.effectiveBadge === "STANDARD" ||
+                                                      u.effectiveBadge ===
+                                                        "PRO TRIAL") && (
+                                                      <button
+                                                        type="button"
+                                                        disabled={
+                                                          adminBusyId === u.userId
+                                                        }
+                                                        onClick={() =>
+                                                          handleAdminUserAction(
+                                                            u.userId,
+                                                            u.userEmail,
+                                                            "revoke"
+                                                          )
+                                                        }
+                                                        className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                                                      >
+                                                        Revoke
+                                                      </button>
+                                                    )}
+                                                  </div>
+                                                )}
+                                              </td>
+                                            </tr>
+                                          ))
                                         )}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         </>
                       )}
