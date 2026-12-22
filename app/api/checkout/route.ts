@@ -1,7 +1,11 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
-import { buildPayFastSubscription, isPayFastConfigured } from "@/lib/payfast";
+import {
+  buildPayFastSubscription,
+  getPlanAmountZar,
+  isPayFastConfigured,
+} from "@/lib/payfast";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     const targetPlan: "STANDARD" | "PRO" =
       body.plan === "STANDARD_MONTHLY" ? "STANDARD" : "PRO";
-    const amountZar = targetPlan === "STANDARD" ? 29.99 : 89.99;
+    const amountZar = getPlanAmountZar(targetPlan);
 
     if (!isPayFastConfigured()) {
       return NextResponse.json(

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import {
   getPayFastCheckoutMode,
+  getPlanAmountZar,
   validatePayFastItnWithServer,
   verifyPayFastItnRaw,
 } from "@/lib/payfast";
@@ -89,6 +90,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Resolve plan: custom_str2 -> payfast_checkouts -> exact amount_gross
+    const proAmount = getPlanAmountZar("PRO");
+    const standardAmount = getPlanAmountZar("STANDARD");
     const gross = params.amount_gross
       ? Number.parseFloat(params.amount_gross)
       : Number.NaN;
@@ -99,8 +102,8 @@ export async function POST(req: NextRequest) {
     } else if (checkoutRow?.plan === "STANDARD" || checkoutRow?.plan === "PRO") {
       plan = checkoutRow.plan;
     } else if (Number.isFinite(gross)) {
-      if (Math.abs(gross - 89.99) <= 0.01) plan = "PRO";
-      else if (Math.abs(gross - 29.99) <= 0.01) plan = "STANDARD";
+      if (Math.abs(gross - proAmount) <= 0.01) plan = "PRO";
+      else if (Math.abs(gross - standardAmount) <= 0.01) plan = "STANDARD";
     }
 
     // Resolve userId: custom_str1 -> payfast_checkouts(m_payment_id) -> latest checkout by email+plan (24h) -> Clerk lookup
@@ -147,7 +150,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Strict price guard (mandatory — protects unsigned cmd=_paynow forms from amount tampering)
-    const expectedAmount = plan === "PRO" ? 89.99 : 29.99;
+    const expectedAmount = getPlanAmountZar(plan);
     if (!Number.isFinite(gross) || Math.abs(gross - expectedAmount) > 0.01) {
       console.warn("PayFast ITN: Amount mismatch", {
         plan,
@@ -204,7 +207,10 @@ export async function POST(req: NextRequest) {
       if (resolvedEmail) {
         await sendSubscriptionWelcomeEmail({
           toEmail: resolvedEmail,
-          planLabel: plan === "PRO" ? "Pro (R89.99/mo)" : "Standard (R29.99/mo)",
+          planLabel:
+            plan === "PRO"
+              ? `Pro (R${expectedAmount.toFixed(2)}/mo)`
+              : `Standard (R${expectedAmount.toFixed(2)}/mo)`,
           endDateIso: nextBillingIso,
           isTrial: false,
           origin: req.nextUrl.origin,

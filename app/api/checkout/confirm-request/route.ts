@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
+import { getPlanAmountZar } from "@/lib/payfast";
 import { checkRateLimit } from "@/lib/security";
 
 /**
@@ -76,7 +77,11 @@ export async function POST(req: NextRequest) {
     userId;
   const plan =
     String(checkout.plan).toUpperCase() === "STANDARD" ? "STANDARD" : "PRO";
-  const amountZar = plan === "STANDARD" ? 29.99 : 89.99;
+  const parsedStored = Number.parseFloat(String(checkout.amount_zar ?? ""));
+  const amountZar =
+    Number.isFinite(parsedStored) && parsedStored > 0
+      ? parsedStored
+      : getPlanAmountZar(plan);
 
   await sql`
     INSERT INTO eft_upgrade_requests (
