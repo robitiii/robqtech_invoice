@@ -149,6 +149,21 @@ export async function ensureSchema(): Promise<void> {
       tx`CREATE INDEX IF NOT EXISTS idx_subscriptions_plan_status ON subscriptions(plan, status, current_period_end)`,
       tx`CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC)`,
       tx`CREATE INDEX IF NOT EXISTS idx_clients_user_created ON clients(user_id, created_at DESC)`,
+      tx`
+        CREATE TABLE IF NOT EXISTS payfast_checkouts (
+          payment_id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          user_email TEXT NOT NULL DEFAULT '',
+          plan TEXT NOT NULL,
+          amount_zar NUMERIC(10, 2) NOT NULL,
+          checkout_mode TEXT NOT NULL DEFAULT 'custom',
+          status TEXT NOT NULL DEFAULT 'initiated',
+          pf_payment_id TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          completed_at TIMESTAMPTZ
+        )
+      `,
+      tx`CREATE INDEX IF NOT EXISTS idx_payfast_checkouts_user_created ON payfast_checkouts(user_id, created_at DESC)`,
     ]);
     schemaInitialized = true;
   })().catch((err) => {

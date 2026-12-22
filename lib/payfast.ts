@@ -1,8 +1,18 @@
 import crypto from "crypto";
 
+export type PayFastCheckoutMode = "custom" | "paynow";
+
 export interface PayFastCheckoutResult {
   processUrl: string;
   fields: Record<string, string>;
+  paymentId: string;
+  checkoutMode: PayFastCheckoutMode;
+}
+
+export function getPayFastCheckoutMode(): PayFastCheckoutMode {
+  return process.env.PAYFAST_CHECKOUT_MODE?.trim().toLowerCase() === "paynow"
+    ? "paynow"
+    : "custom";
 }
 
 function encodePayFastValue(value: string): string {
@@ -120,8 +130,10 @@ export async function validatePayFastItnWithServer(
 
 export function isPayFastConfigured(): boolean {
   const merchantId = process.env.PAYFAST_MERCHANT_ID?.trim();
+  if (!merchantId) return false;
+  if (getPayFastCheckoutMode() === "paynow") return true;
   const merchantKey = process.env.PAYFAST_MERCHANT_KEY?.trim();
-  return Boolean(merchantId && merchantKey);
+  return Boolean(merchantKey);
 }
 
 export function buildPayFastSubscription({
@@ -141,24 +153,65 @@ export function buildPayFastSubscription({
   const merchantKey = process.env.PAYFAST_MERCHANT_KEY?.trim() ?? "";
   const passphrase = process.env.PAYFAST_PASSPHRASE?.trim();
   const isSandbox = process.env.PAYFAST_SANDBOX?.trim() === "true";
+  const checkoutMode = getPayFastCheckoutMode();
 
   const billingDate = new Date().toISOString().slice(0, 10);
   const amountStr = amountZar.toFixed(2);
+  const paymentId = `rqt_${plan.toLowerCase()}_${Date.now()}_${crypto
+    .randomBytes(3)
+    .toString("hex")}`;
+  const returnUrl = `${origin}/app?checkout=success&plan=${plan}&ref=${encodeURIComponent(
+    paymentId
+  )}`;
+  const itemName =
+    plan === "PRO"
+      ? "RobQTech Billing Pro (Monthly)"
+      : "RobQTech Billing Standard (Monthly)";
 
-  // Field order matters for PayFast MD5 signature
+  if (checkoutMode === "paynow") {
+    const fields: Record<string, string> = {
+      cmd: "_paynow",
+      receiver: merchantId,
+      return_url: returnUrl,
+      cancel_url: `${origin}/app?checkout=cancelled`,
+      notify_url: `${origin}/api/webhooks/payfast`,
+      ...(email && !isSandbox ? { email_address: email } : {}),
+      m_payment_id: paymentId,
+      amount: amountStr,
+      item_name: itemName,
+      custom_str1: userId,
+      custom_str2: plan,
+      subscription_type: "1",
+      billing_date: billingDate,
+      recurring_amount: amountStr,
+      frequency: "3", // Monthly
+      cycles: "0", // Until cancelled
+      subscription_notify_email: "true",
+      subscription_notify_webhook: "true",
+      subscription_notify_buyer: "true",
+    };
+
+    return {
+      processUrl: isSandbox
+        ? "https://sandbox.payfast.co.za/eng/process"
+        : "https://payment.payfast.io/eng/process",
+      fields,
+      paymentId,
+      checkoutMode,
+    };
+  }
+
+  // Field order matters for PayFast MD5 signature (Custom Integration)
   const fields: Record<string, string> = {
     merchant_id: merchantId,
     merchant_key: merchantKey,
-    return_url: `${origin}/app?checkout=success`,
+    return_url: returnUrl,
     cancel_url: `${origin}/app?checkout=cancelled`,
     notify_url: `${origin}/api/webhooks/payfast`,
     ...(email && !isSandbox ? { email_address: email } : {}),
-    m_payment_id: `rqt_${plan.toLowerCase()}_${Date.now()}`,
+    m_payment_id: paymentId,
     amount: amountStr,
-    item_name:
-      plan === "PRO"
-        ? "RobQTech Billing Pro (Monthly)"
-        : "RobQTech Billing Standard (Monthly)",
+    item_name: itemName,
     custom_str1: userId,
     custom_str2: plan,
     subscription_type: "1",
@@ -175,6 +228,8 @@ export function buildPayFastSubscription({
       ? "https://sandbox.payfast.co.za/eng/process"
       : "https://www.payfast.co.za/eng/process",
     fields,
+    paymentId,
+    checkoutMode,
   };
 }
 

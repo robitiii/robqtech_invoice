@@ -226,8 +226,13 @@ export default function WorkspacePage() {
     const checkoutStatus = params.get("checkout");
     if (!checkoutStatus) return;
 
-    // Clean query param so reloads don't re-trigger the banner
+    const checkoutRef = params.get("ref");
+    const checkoutPlan = params.get("plan");
+
+    // Clean query params so reloads don't re-trigger the banner
     params.delete("checkout");
+    params.delete("ref");
+    params.delete("plan");
     const cleanUrl =
       window.location.pathname +
       (params.toString() ? `?${params.toString()}` : "");
@@ -240,38 +245,65 @@ export default function WorkspacePage() {
 
     if (checkoutStatus === "success") {
       let cancelled = false;
+      let timer1: ReturnType<typeof setTimeout> | null = null;
+      let timer2: ReturnType<typeof setTimeout> | null = null;
+
+      const isPaidActive = (ent: UserEntitlements | null) =>
+        Boolean(ent && ent.plan !== "FREE" && !ent.isTrialing);
+
+      const activeMsg = (ent: UserEntitlements) =>
+        `Payment received! Your ${
+          ent.plan === "PRO" ? "Pro" : "Standard"
+        } plan is now active.`;
+
       (async () => {
         showToast("Payment received! Confirming your subscription...");
         const first = await refreshEntitlements();
         if (cancelled) return;
-        if (first && first.plan !== "FREE") {
-          showToast(
-            `Payment received! Your ${
-              first.plan === "PRO" ? "Pro" : "Standard"
-            } plan is now active.`
-          );
+        if (first && isPaidActive(first)) {
+          showToast(activeMsg(first));
           return;
         }
-        // Retry once after 2s in case the PayFast ITN webhook is still completing
-        setTimeout(async () => {
+        // Retry at 2s in case the PayFast ITN webhook is still completing
+        timer1 = setTimeout(async () => {
           if (cancelled) return;
           const retry = await refreshEntitlements();
           if (cancelled) return;
-          if (retry && retry.plan !== "FREE") {
-            showToast(
-              `Payment received! Your ${
-                retry.plan === "PRO" ? "Pro" : "Standard"
-              } plan is now active.`
-            );
-          } else {
-            showToast(
-              "Payment received! Refresh in a moment if your plan hasn't updated yet."
-            );
+          if (retry && isPaidActive(retry)) {
+            showToast(activeMsg(retry));
+            return;
           }
+          // Final check at 5s total; if still not active, queue Admin fallback confirmation
+          timer2 = setTimeout(async () => {
+            if (cancelled) return;
+            const finalCheck = await refreshEntitlements();
+            if (cancelled) return;
+            if (finalCheck && isPaidActive(finalCheck)) {
+              showToast(activeMsg(finalCheck));
+              return;
+            }
+            if (checkoutRef) {
+              try {
+                await fetch("/api/checkout/confirm-request", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ ref: checkoutRef, plan: checkoutPlan }),
+                });
+              } catch {
+                // Non-fatal
+              }
+            }
+            showToast(
+              "Payment submitted! Your confirmation is queued — if your plan doesn't activate within a minute, Admin will confirm it from your PayFast receipt."
+            );
+          }, 3000);
         }, 2000);
       })();
+
       return () => {
         cancelled = true;
+        if (timer1) clearTimeout(timer1);
+        if (timer2) clearTimeout(timer2);
       };
     }
   }, [hydrated, userLoaded, refreshEntitlements]);
