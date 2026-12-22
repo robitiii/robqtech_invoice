@@ -127,7 +127,10 @@ body {
 }
 
 .dashboard-dark .bg-\[\#f8fafc\]:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-slate-50:not(.invoice-a4-sheet *) {
+.dashboard-dark .bg-slate-50:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-slate-50\/50:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-slate-50\/70:not(.invoice-a4-sheet *),
+.dashboard-dark .bg-slate-50\/80:not(.invoice-a4-sheet *) {
   background-color: #162033 !important;
 }
 
@@ -179,6 +182,22 @@ body {
 .dashboard-dark .bg-emerald-50\/40:not(.invoice-a4-sheet *),
 .dashboard-dark .bg-emerald-50\/70:not(.invoice-a4-sheet *) {
   background-color: #0f172a !important;
+}
+
+.dashboard-dark .bg-rose-50:not(.invoice-a4-sheet *) {
+  background-color: rgba(225, 29, 72, 0.14) !important;
+}
+
+.dashboard-dark .hover\:bg-rose-100:not(.invoice-a4-sheet *):hover {
+  background-color: rgba(225, 29, 72, 0.24) !important;
+}
+
+.dashboard-dark .bg-sky-50:not(.invoice-a4-sheet *) {
+  background-color: rgba(2, 132, 199, 0.15) !important;
+}
+
+.dashboard-dark .bg-amber-50:not(.invoice-a4-sheet *) {
+  background-color: rgba(217, 119, 6, 0.15) !important;
 }
 
 .dashboard-dark .border-rose-200:not(.invoice-a4-sheet *),
@@ -268,6 +287,7 @@ body {
     box-shadow: inset 0 3px 0 0 rgba(2, 132, 199, 0.7);
     background-color: rgba(224, 242, 254, 0.35);
   }
+
   100% {
     box-shadow: inset 0 3px 0 0 rgba(2, 132, 199, 0);
   }

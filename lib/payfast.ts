@@ -17,17 +17,8 @@ export function getPayFastCheckoutMode(): PayFastCheckoutMode {
 
 /**
  * Single source of truth for plan prices.
- * Allows overriding PRO price via PAYFAST_TEST_PRO_AMOUNT_ZAR strictly outside Production
- * (VERCEL_ENV !== "production") for safe live Beta checkout testing.
  */
 export function getPlanAmountZar(plan: "STANDARD" | "PRO"): number {
-  if (plan === "PRO" && process.env.VERCEL_ENV !== "production") {
-    const raw = process.env.PAYFAST_TEST_PRO_AMOUNT_ZAR?.trim() ?? "";
-    const parsed = Number.parseFloat(raw);
-    if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 89.99) {
-      return Number(parsed.toFixed(2));
-    }
-  }
   return plan === "STANDARD" ? 29.99 : 89.99;
 }
 
