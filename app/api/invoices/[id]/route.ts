@@ -17,7 +17,8 @@ export async function GET(
   const sql = getSql();
 
   const rows = await sql`
-    SELECT payload_json
+    SELECT payload_json, issued_at, snapshot_hash, amount_paid_cents,
+           source_quote_id, credit_for_invoice_id, template_key
     FROM invoices
     WHERE id = ${id} AND user_id = ${userId}
     LIMIT 1
@@ -27,8 +28,95 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  const row = rows[0];
+  const [payments, schedules, acceptances] = await Promise.all([
+    sql`
+      SELECT id, invoice_id, amount_cents, method, status, reference, note, paid_at, verified_at, created_at
+      FROM invoice_payments
+      WHERE invoice_id = ${id} AND user_id = ${userId}
+      ORDER BY created_at DESC
+    `,
+    sql`
+      SELECT id, quote_id, sort_order, label, percentage, amount_cents, due_label, status, invoice_id, created_at
+      FROM payment_schedules
+      WHERE quote_id = ${id} AND user_id = ${userId}
+      ORDER BY sort_order ASC
+    `,
+    sql`
+      SELECT id, quote_id, action, signer_name, signer_email, accepted_terms,
+             signature_data_url, revision_note, snapshot_hash, created_at
+      FROM quote_acceptances
+      WHERE quote_id = ${id} AND owner_id = ${userId}
+      ORDER BY created_at DESC
+      LIMIT 10
+    `,
+  ]);
+
+  const rawInvoice = row.payload_json as Invoice;
+  const invoice: Invoice = {
+    ...rawInvoice,
+    issuedAt: row.issued_at ? String(row.issued_at) : rawInvoice.issuedAt ?? null,
+    snapshotHash: row.snapshot_hash
+      ? String(row.snapshot_hash)
+      : rawInvoice.snapshotHash ?? null,
+    templateKey: (row.template_key
+      ? String(row.template_key)
+      : rawInvoice.templateKey ?? "clean") as Invoice["templateKey"],
+    sourceQuoteId: row.source_quote_id
+      ? String(row.source_quote_id)
+      : rawInvoice.sourceQuoteId ?? null,
+    creditForInvoiceId: row.credit_for_invoice_id
+      ? String(row.credit_for_invoice_id)
+      : rawInvoice.creditForInvoiceId ?? null,
+  };
+
   return NextResponse.json(
-    { invoice: rows[0].payload_json as Invoice },
+    {
+      invoice,
+      meta: {
+        issuedAt: row.issued_at ? String(row.issued_at) : null,
+        snapshotHash: row.snapshot_hash ? String(row.snapshot_hash) : null,
+        amountPaidCents: Number(row.amount_paid_cents ?? 0),
+        payments: payments.map((p) => ({
+          id: String(p.id),
+          invoiceId: String(p.invoice_id),
+          amountCents: Number(p.amount_cents ?? 0),
+          method: String(p.method),
+          status: String(p.status),
+          reference: String(p.reference ?? ""),
+          note: String(p.note ?? ""),
+          paidAt: p.paid_at ? String(p.paid_at) : null,
+          verifiedAt: p.verified_at ? String(p.verified_at) : null,
+          createdAt: String(p.created_at),
+        })),
+        schedules: schedules.map((s) => ({
+          id: String(s.id),
+          quoteId: String(s.quote_id),
+          sortOrder: Number(s.sort_order ?? 0),
+          label: String(s.label),
+          percentage: Number(s.percentage ?? 0),
+          amountCents: Number(s.amount_cents ?? 0),
+          dueLabel: String(s.due_label ?? ""),
+          status: String(s.status),
+          invoiceId: s.invoice_id ? String(s.invoice_id) : null,
+          createdAt: String(s.created_at),
+        })),
+        acceptances: acceptances.map((a) => ({
+          id: String(a.id),
+          quoteId: String(a.quote_id),
+          action: String(a.action),
+          signerName: String(a.signer_name ?? ""),
+          signerEmail: String(a.signer_email ?? ""),
+          acceptedTerms: Boolean(a.accepted_terms),
+          signatureDataUrl: a.signature_data_url
+            ? String(a.signature_data_url)
+            : null,
+          revisionNote: String(a.revision_note ?? ""),
+          snapshotHash: String(a.snapshot_hash ?? ""),
+          createdAt: String(a.created_at),
+        })),
+      },
+    },
     { status: 200 }
   );
 }

@@ -15,13 +15,22 @@ async function HostedInvoiceContent({
   const { id } = await params;
   await ensureSchema();
   const sql = getSql();
-  const rows = await sql`
-    SELECT user_id, document_type, payload_json, payment_link_url,
-           approved_at, approved_by, converted_invoice_id
-    FROM invoices
-    WHERE id = ${id}
-    LIMIT 1
-  `;
+  const [rows, acceptRows] = await Promise.all([
+    sql`
+      SELECT user_id, document_type, payload_json, payment_link_url,
+             approved_at, approved_by, converted_invoice_id, snapshot_hash
+      FROM invoices
+      WHERE id = ${id}
+      LIMIT 1
+    `,
+    sql`
+      SELECT signer_name, snapshot_hash, signature_data_url, created_at
+      FROM quote_acceptances
+      WHERE quote_id = ${id} AND action = 'approved'
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+  ]);
 
   if (rows.length === 0) {
     return (
@@ -50,6 +59,7 @@ async function HostedInvoiceContent({
   const convertedInvoiceId = rows[0].converted_invoice_id
     ? String(rows[0].converted_invoice_id)
     : invoice.convertedInvoiceId ?? null;
+  const acc = acceptRows[0] ?? null;
 
   const paymentLinkUrl = entitlements.canEmbedPayNow
     ? (rows[0].payment_link_url as string | null) ??
@@ -58,7 +68,7 @@ async function HostedInvoiceContent({
   const totals = calculateInvoiceTotals(invoice);
   const balanceLabel = formatCurrency(totals.balanceDue, invoice.currency);
   const totalLabel = formatCurrency(totals.total, invoice.currency);
-  const isPaid = invoice.status === "PAID" || totals.balanceDue <= 0;
+  const isPaid = invoice.status === "PAID" || totals.balanceDueCents <= 0;
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -66,12 +76,37 @@ async function HostedInvoiceContent({
         invoiceId={id}
         documentType={invoice.documentType}
         payNowUrl={paymentLinkUrl}
+        externalProposalUrl={invoice.externalProposalUrl || null}
+        externalProposalLabel={invoice.externalProposalLabel || null}
         isPaid={isPaid}
         balanceLabel={balanceLabel}
         totalLabel={totalLabel}
         canApproveQuote={canApproveQuote}
         initialApprovedAt={approvedAt}
         initialConvertedInvoiceId={convertedInvoiceId}
+        initialAcceptance={
+          acc
+            ? {
+                signerName: String(acc.signer_name ?? ""),
+                snapshotHash: String(acc.snapshot_hash ?? ""),
+                signatureDataUrl: acc.signature_data_url
+                  ? String(acc.signature_data_url)
+                  : null,
+                createdAt: String(acc.created_at),
+              }
+            : approvedAt
+              ? {
+                  signerName: rows[0].approved_by
+                    ? String(rows[0].approved_by)
+                    : "",
+                  snapshotHash: rows[0].snapshot_hash
+                    ? String(rows[0].snapshot_hash)
+                    : "",
+                  signatureDataUrl: null,
+                  createdAt: approvedAt,
+                }
+              : null
+        }
       />
       <main className="print-only-container mx-auto max-w-4xl px-4 py-8 print:max-w-none print:p-0">
         <InvoicePreview invoice={invoice} entitlements={entitlements} />

@@ -29,6 +29,10 @@ const InvoiceEditor = dynamic(
     ),
   }
 );
+const Phase4EditorPanel = dynamic(
+  () => import("@/components/Phase4EditorPanel").then((m) => m.Phase4EditorPanel),
+  { ssr: false }
+);
 const ProModal = dynamic(
   () => import("@/components/ProModal").then((m) => m.ProModal),
   { ssr: false }
@@ -204,6 +208,28 @@ export default function WorkspacePage() {
         } catch {
           // Non-fatal
         }
+      }
+
+      try {
+        const tplRes = await fetch("/api/templates?docType=INVOICE");
+        if (tplRes.ok) {
+          const tplData = (await tplRes.json()) as {
+            resolvedDefault?: { presetKey?: Invoice["templateKey"]; accentColor?: string } | null;
+          };
+          if (active && tplData.resolvedDefault) {
+            setInvoice((prev) =>
+              prev.id === "draft-default"
+                ? {
+                    ...prev,
+                    templateKey: tplData.resolvedDefault!.presetKey ?? prev.templateKey,
+                    accentColor: tplData.resolvedDefault!.accentColor ?? prev.accentColor,
+                  }
+                : prev
+            );
+          }
+        }
+      } catch {
+        // Non-fatal
       }
 
       try {
@@ -771,6 +797,12 @@ export default function WorkspacePage() {
           className={`no-print min-w-0 border-r border-slate-200 bg-slate-50/70 px-3 py-4 sm:px-6 sm:py-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
             }`}
         >
+          <Phase4EditorPanel
+            invoice={invoice}
+            onChange={setInvoice}
+            isSignedIn={Boolean(isSignedIn)}
+            onNotify={(msg) => showToast(msg)}
+          />
           {editorMode === "guided" ? (
             <GuidedWizard
               invoice={invoice}

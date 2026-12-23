@@ -7,6 +7,7 @@ import {
   validatePayFastItnWithServer,
   verifyPayFastItnRaw,
 } from "@/lib/payfast";
+import { recomputeInvoicePaymentState } from "@/lib/payment-ledger";
 import { sendSubscriptionWelcomeEmail } from "@/lib/subscription-email";
 
 /**
@@ -66,6 +67,51 @@ export async function POST(req: NextRequest) {
     const paymentId = params.m_payment_id?.trim() || null;
     const buyerEmail = params.email_address?.trim() || null;
     const paymentStatus = params.payment_status;
+
+    // Additive branch: client invoice payment ITN (custom_str3 === "INVOICE_PAYMENT")
+    // Leaves RobQTech subscription ITN handling below completely untouched.
+    if (params.custom_str3 === "INVOICE_PAYMENT" && paymentId) {
+      const invRows = await sql`
+        SELECT id, user_id, total_cents, amount_paid_cents
+        FROM invoices
+        WHERE id = ${paymentId}
+        LIMIT 1
+      `;
+      if (invRows.length === 0) {
+        return NextResponse.json({ error: "Invoice not found" }, { status: 400 });
+      }
+      const invRow = invRows[0];
+      const ownerId = String(invRow.user_id);
+      const grossNum = params.amount_gross
+        ? Number.parseFloat(params.amount_gross)
+        : Number.NaN;
+      if (!Number.isFinite(grossNum) || grossNum <= 0) {
+        return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
+      }
+      const amountCents = Math.round(grossNum * 100);
+      if (paymentStatus === "COMPLETE") {
+        const pfRef = (params.pf_payment_id ?? paymentId).slice(0, 120);
+        const dupRows = await sql`
+          SELECT id FROM invoice_payments
+          WHERE invoice_id = ${paymentId} AND method = 'payfast' AND reference = ${pfRef}
+          LIMIT 1
+        `;
+        if (dupRows.length === 0) {
+          await sql`
+            INSERT INTO invoice_payments (
+              id, user_id, invoice_id, amount_cents, method, status, reference, note, paid_at, verified_at
+            )
+            VALUES (
+              ${`pay_${crypto.randomUUID().slice(0, 16)}`},
+              ${ownerId}, ${paymentId}, ${amountCents}, 'payfast', 'cleared',
+              ${pfRef}, 'Verified via PayFast ITN', NOW(), NOW()
+            )
+          `;
+        }
+        await recomputeInvoicePaymentState(paymentId, ownerId);
+      }
+      return new NextResponse("OK", { status: 200 });
+    }
 
     let checkoutRow: {
       user_id: string;

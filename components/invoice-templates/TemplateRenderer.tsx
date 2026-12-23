@@ -3,7 +3,11 @@ import { BoldTemplate } from "./BoldTemplate";
 import { CleanTemplate } from "./CleanTemplate";
 import { CompactTemplate } from "./CompactTemplate";
 import { ExecutiveTemplate } from "./ExecutiveTemplate";
-import { TemplatePreviewOptions, computeSampleTotals } from "./types";
+import {
+  TemplateDocumentModel,
+  TemplatePreviewOptions,
+  computeSampleTotals,
+} from "./types";
 
 interface TemplateRendererProps {
   options: TemplatePreviewOptions;
@@ -19,14 +23,14 @@ export function TemplateRenderer({
   const content = (() => {
     switch (options.template) {
       case "compact":
-        return <CompactTemplate options={options} totals={totals} />;
+        return <CompactTemplate options={options} totals={totals} mode="card" />;
       case "executive":
-        return <ExecutiveTemplate options={options} totals={totals} />;
+        return <ExecutiveTemplate options={options} totals={totals} mode="card" />;
       case "bold":
-        return <BoldTemplate options={options} totals={totals} />;
+        return <BoldTemplate options={options} totals={totals} mode="card" />;
       case "clean":
       default:
-        return <CleanTemplate options={options} totals={totals} />;
+        return <CleanTemplate options={options} totals={totals} mode="card" />;
     }
   })();
 
@@ -37,4 +41,22 @@ export function TemplateRenderer({
       {content}
     </div>
   );
+}
+
+export function LiveTemplateRenderer({
+  model,
+}: {
+  model: TemplateDocumentModel;
+}) {
+  switch (model.template) {
+    case "compact":
+      return <CompactTemplate model={model} mode="a4" />;
+    case "executive":
+      return <ExecutiveTemplate model={model} mode="a4" />;
+    case "bold":
+      return <BoldTemplate model={model} mode="a4" />;
+    case "clean":
+    default:
+      return <CleanTemplate model={model} mode="a4" />;
+  }
 }

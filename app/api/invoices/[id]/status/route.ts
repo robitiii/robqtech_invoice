@@ -3,7 +3,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { DocumentStatus, Invoice } from "@/types/invoice";
 
-const VALID_STATUSES: DocumentStatus[] = ["DRAFT", "SENT", "PAID", "OVERDUE"];
+const VALID_STATUSES: DocumentStatus[] = [
+  "DRAFT",
+  "SENT",
+  "APPROVED",
+  "DEPOSIT_DUE",
+  "PENDING_VERIFICATION",
+  "PARTIALLY_PAID",
+  "PAID",
+  "OVERDUE",
+  "CREDITED",
+];
 
 export async function PATCH(
   req: NextRequest,

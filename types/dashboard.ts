@@ -25,6 +25,11 @@ export interface DashboardInvoice {
   approvedAt?: string | null;
   approvedBy?: string | null;
   convertedInvoiceId?: string | null;
+  issuedAt?: string | null;
+  amountPaidCents?: number;
+  sourceQuoteId?: string | null;
+  creditForInvoiceId?: string | null;
+  templateKey?: string;
 }
 
 export interface DashboardClientRow {

@@ -1,12 +1,16 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
+import { nextDocumentNumber } from "@/lib/document-sequences";
 import { getUserEntitlements } from "@/lib/entitlements";
 import {
   calculateInvoiceTotals,
+  calculateInvoiceTotalsCents,
+  centsToRands,
   formatCurrency,
   formatDisplayDate,
   getDocumentHeading,
+  splitTotalByPercentages,
 } from "@/lib/invoice-utils";
 import {
   checkRateLimit,
@@ -15,7 +19,10 @@ import {
   sanitizeCustomDomain,
   sanitizeHttpsUrl,
 } from "@/lib/security";
+import { computeSnapshotHash } from "@/lib/snapshots";
 import { BusinessProfile, Invoice } from "@/types/invoice";
+
+const MAX_SIGNATURE_BYTES = 150_000;
 
 export async function POST(
   req: NextRequest,
@@ -23,6 +30,7 @@ export async function POST(
 ) {
   const { id } = await context.params;
   const ip = getClientIp(req.headers);
+  const userAgent = (req.headers.get("user-agent") ?? "").slice(0, 300);
   const rl = checkRateLimit(`approve:${ip}:${id}`, 10, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
@@ -31,15 +39,32 @@ export async function POST(
     );
   }
 
-  let approverName = "";
+  let body: {
+    action?: "approve" | "request_revision";
+    approverName?: string;
+    approverEmail?: string;
+    acceptedTerms?: boolean;
+    signatureDataUrl?: string | null;
+    revisionNote?: string;
+  } = {};
+
   try {
-    const body = (await req.json().catch(() => ({}))) as {
-      approverName?: string;
-    };
-    approverName = (body.approverName ?? "").trim().slice(0, 120);
+    body = (await req.json().catch(() => ({}))) ?? {};
   } catch {
-    // optional body
+    body = {};
   }
+
+  const action = body.action === "request_revision" ? "request_revision" : "approve";
+  const approverName = (body.approverName ?? "").trim().slice(0, 120);
+  const approverEmail = (body.approverEmail ?? "").trim().slice(0, 160);
+  const revisionNote = (body.revisionNote ?? "").trim().slice(0, 1000);
+  const acceptedTerms = Boolean(body.acceptedTerms);
+  const rawSig =
+    typeof body.signatureDataUrl === "string" &&
+    body.signatureDataUrl.startsWith("data:image/png;base64,") &&
+    body.signatureDataUrl.length <= MAX_SIGNATURE_BYTES
+      ? body.signatureDataUrl
+      : null;
 
   await ensureSchema();
   const sql = getSql();
@@ -76,6 +101,63 @@ export async function POST(
     );
   }
 
+  const quote = row.payload_json as Invoice;
+  const snapshotHash = computeSnapshotHash(quote);
+
+  // Branch 1: Request Revision
+  if (action === "request_revision") {
+    if (!revisionNote) {
+      return NextResponse.json(
+        { error: "Please include a short note describing the requested change." },
+        { status: 400 }
+      );
+    }
+
+    const accId = `acc_${crypto.randomUUID().slice(0, 16)}`;
+    await sql`
+      INSERT INTO quote_acceptances (
+        id, quote_id, owner_id, action, signer_name, signer_email,
+        accepted_terms, revision_note, snapshot_hash, ip_address, user_agent
+      )
+      VALUES (
+        ${accId}, ${id}, ${ownerId}, 'revision_requested',
+        ${approverName || quote.client.name || "Client"},
+        ${approverEmail || quote.client.email || ""},
+        FALSE, ${revisionNote}, ${snapshotHash}, ${ip}, ${userAgent}
+      )
+    `;
+
+    await sql`
+      INSERT INTO notifications (id, user_id, title, body, client_id)
+      VALUES (
+        ${`ntf_${crypto.randomUUID().slice(0, 12)}`},
+        ${ownerId},
+        ${`Revision requested on Quote ${quote.documentNumber}`},
+        ${`${approverName || "Client"}: ${revisionNote}`},
+        ${null}
+      )
+    `.catch(() => {});
+
+    return NextResponse.json(
+      { ok: true, action: "revision_requested" },
+      { status: 200 }
+    );
+  }
+
+  // Branch 2: Approve Quote (strict audit fields)
+  if (!acceptedTerms) {
+    return NextResponse.json(
+      { error: "Please accept the quotation terms before approving." },
+      { status: 400 }
+    );
+  }
+  if (!approverName) {
+    return NextResponse.json(
+      { error: "Please enter your full name to sign and approve this quote." },
+      { status: 400 }
+    );
+  }
+
   // Idempotency guard: never create duplicate invoices if already approved
   if (row.approved_at || row.converted_invoice_id) {
     const existingConvId = row.converted_invoice_id
@@ -94,8 +176,27 @@ export async function POST(
     );
   }
 
-  const quote = row.payload_json as Invoice;
-  const finalApprover = (approverName || quote.client.name || "Client").slice(0, 120);
+  const finalApprover = approverName.slice(0, 120);
+  const nowIso = new Date().toISOString();
+
+  // Log auditable acceptance record
+  const accId = `acc_${crypto.randomUUID().slice(0, 16)}`;
+  await sql`
+    INSERT INTO quote_acceptances (
+      id, quote_id, owner_id, action, signer_name, signer_email,
+      accepted_terms, signature_data_url, snapshot_hash, ip_address, user_agent
+    )
+    VALUES (
+      ${accId}, ${id}, ${ownerId}, 'approved',
+      ${finalApprover},
+      ${approverEmail || quote.client.email || ""},
+      TRUE,
+      ${rawSig},
+      ${snapshotHash},
+      ${ip},
+      ${userAgent}
+    )
+  `;
 
   // Check owner's dashboard setting: autoConvertApprovedQuotes (defaults to true)
   const profRows = await sql`
@@ -120,95 +221,186 @@ export async function POST(
 
   if (autoConvert) {
     newInvoiceId = `inv_${crypto.randomUUID()}`;
-    newInvoiceDocNo = quote.documentNumber.startsWith("QTE-")
-      ? quote.documentNumber.replace(/^QTE-/, "INV-")
-      : quote.documentNumber.startsWith("QT-")
-      ? quote.documentNumber.replace(/^QT-/, "INV-")
-      : `INV-${quote.documentNumber}`;
+    newInvoiceDocNo = await nextDocumentNumber(ownerId, "INVOICE");
 
-    const now = new Date();
-    const issueDate = now.toISOString().slice(0, 10);
-    const dueDate = new Date(now.getTime() + 7 * 86400000)
-      .toISOString()
-      .slice(0, 10);
+    const quoteTotalsCents = calculateInvoiceTotalsCents(quote);
+    const contractTotalCents = quoteTotalsCents.totalCents;
+    const hasMilestones =
+      Array.isArray(quote.milestones) && quote.milestones.length > 1;
 
+    let thisDueCents = contractTotalCents;
+    let remainingUnbilledCents = 0;
+    let scheduleLabel: string | undefined;
+    let firstScheduleId: string | null = null;
+
+    if (hasMilestones && quote.milestones) {
+      const pcts = quote.milestones.map((m) => Number(m.percentage));
+      let splitCents: number[] = [];
+      try {
+        splitCents = splitTotalByPercentages(contractTotalCents, pcts);
+      } catch {
+        splitCents = [];
+      }
+
+      if (splitCents.length === quote.milestones.length) {
+        for (let i = 0; i < quote.milestones.length; i++) {
+          const schedId = `sch_${crypto.randomUUID().slice(0, 16)}`;
+          const m = quote.milestones[i];
+          await sql`
+            INSERT INTO payment_schedules (
+              id, user_id, quote_id, sort_order, label, percentage, amount_cents, due_label, status
+            )
+            VALUES (
+              ${schedId}, ${ownerId}, ${id}, ${i}, ${m.label}, ${Number(m.percentage)},
+              ${splitCents[i]}, ${m.dueLabel ?? ""}, ${i === 0 ? "invoiced" : "planned"}
+            )
+          `;
+          if (i === 0) {
+            firstScheduleId = schedId;
+            thisDueCents = splitCents[0];
+            remainingUnbilledCents = Math.max(0, contractTotalCents - splitCents[0]);
+            scheduleLabel = `${m.label} (${m.percentage}%)`;
+          }
+        }
+      }
+    }
+
+    const issueDate = nowIso.slice(0, 10);
+    const dueDate = firstScheduleId
+      ? issueDate
+      : new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     const safePayUrl = sanitizeHttpsUrl(quote.payNowUrl);
+
+    const items = firstScheduleId
+      ? [
+          {
+            id: `li-${crypto.randomUUID().slice(0, 8)}`,
+            description: `${scheduleLabel} - Ref Quote ${quote.documentNumber}`,
+            quantity: 1,
+            unitRate: quote.vatRegistered
+              ? centsToRands(Math.round((thisDueCents * 100) / 115))
+              : centsToRands(thisDueCents),
+            taxable: quote.vatRegistered,
+          },
+        ]
+      : quote.items;
+
     const newInvoice: Invoice = {
       ...quote,
       id: newInvoiceId,
       documentType: quote.vatRegistered ? "TAX_INVOICE" : "INVOICE",
-      status: "SENT",
+      status: firstScheduleId ? "DEPOSIT_DUE" : "SENT",
       documentNumber: newInvoiceDocNo,
       payNowUrl: safePayUrl ?? "",
       issueDate,
       dueDate,
-      dueDatePreset: "NET_7",
-      updatedAt: now.toISOString(),
+      dueDatePreset: firstScheduleId ? "ON_RECEIPT" : "NET_7",
+      items,
+      discountValue: firstScheduleId ? 0 : quote.discountValue,
+      amountPaid: 0,
+      sourceQuoteId: id,
+      paymentSummary: firstScheduleId
+        ? {
+            contractTotalCents,
+            previouslyInvoicedCents: 0,
+            previouslyPaidCents: 0,
+            thisInvoiceDueCents: thisDueCents,
+            remainingUnbilledCents,
+            scheduleLabel,
+          }
+        : undefined,
+      issuedAt: nowIso,
+      updatedAt: nowIso,
     };
 
-    const totals = calculateInvoiceTotals(newInvoice);
-    const totalCents = Math.round(totals.total * 100);
+    const invSnapshotHash = computeSnapshotHash(newInvoice);
+    newInvoice.snapshotHash = invSnapshotHash;
+    const cachedPdfKey = `pdf/${ownerId}/${newInvoiceId}/${invSnapshotHash.slice(0, 12)}.pdf`;
     const paymentLinkUrl = newInvoice.payNowEnabled ? safePayUrl : null;
 
     await sql`
       INSERT INTO invoices (
         id, user_id, document_number, document_type, status,
         client_name, client_email, currency, total_cents,
-        payload_json, payment_link_url, due_date, sent_at, updated_at
+        payload_json, payment_link_url, due_date, sent_at,
+        issued_at, snapshot_hash, snapshot_json, cached_pdf_key,
+        source_quote_id, template_key, updated_at
       )
       VALUES (
         ${newInvoiceId},
         ${ownerId},
         ${newInvoiceDocNo},
         ${newInvoice.documentType},
-        'SENT',
+        ${newInvoice.status},
         ${newInvoice.client.name ?? ""},
         ${newInvoice.client.email ?? ""},
         ${newInvoice.currency},
-        ${totalCents},
+        ${thisDueCents},
         ${JSON.stringify(newInvoice)}::jsonb,
         ${paymentLinkUrl},
         ${dueDate}::date,
         NOW(),
+        ${nowIso}::timestamptz,
+        ${invSnapshotHash},
+        ${JSON.stringify(newInvoice)}::jsonb,
+        ${cachedPdfKey},
+        ${id},
+        ${newInvoice.templateKey ?? "clean"},
         NOW()
       )
     `;
 
+    if (firstScheduleId) {
+      await sql`
+        UPDATE payment_schedules
+        SET invoice_id = ${newInvoiceId}
+        WHERE id = ${firstScheduleId} AND user_id = ${ownerId}
+      `;
+    }
+
     newInvoiceUrl = `${baseUrl}/i/${newInvoiceId}`;
   }
 
-  // Mark Quote as approved (and link converted invoice if created)
+  // Mark Quote as APPROVED & locked
   const updatedQuote: Invoice = {
     ...quote,
-    approvedAt: new Date().toISOString(),
+    status: "APPROVED",
+    approvedAt: nowIso,
     approvedBy: finalApprover,
     convertedInvoiceId: newInvoiceId,
+    snapshotHash,
   };
 
   await sql`
     UPDATE invoices
     SET
+      status = 'APPROVED',
       approved_at = NOW(),
       approved_by = ${finalApprover},
       converted_invoice_id = ${newInvoiceId},
+      snapshot_hash = COALESCE(snapshot_hash, ${snapshotHash}),
       payload_json = ${JSON.stringify(updatedQuote)}::jsonb,
       updated_at = NOW()
     WHERE id = ${id}
   `;
 
-  // Create in-app notification for the business owner
-  const notifId = `ntf_${crypto.randomUUID().slice(0, 12)}`;
-  const notifTitle = `Quote #${quote.documentNumber} approved by ${finalApprover}`;
-  const notifBody = autoConvert
-    ? `Invoice #${newInvoiceDocNo} was automatically created and sent to the client.`
-    : `Review and convert Quote #${quote.documentNumber} to an invoice from your Quotes tab.`;
-
+  // In-app notification for the owner
   await sql`
     INSERT INTO notifications (id, user_id, title, body, client_id)
-    VALUES (${notifId}, ${ownerId}, ${notifTitle}, ${notifBody}, ${null})
+    VALUES (
+      ${`ntf_${crypto.randomUUID().slice(0, 12)}`},
+      ${ownerId},
+      ${`Quote ${quote.documentNumber} approved by ${finalApprover}`},
+      ${
+        autoConvert
+          ? `Invoice ${newInvoiceDocNo} was automatically issued and sent to the client.`
+          : `Review and convert Quote ${quote.documentNumber} from your Quotes tab.`
+      },
+      ${null}
+    )
   `.catch(() => {});
 
-  // Send emails via Resend (owner notification + client invoice link if autoConvert)
+  // Resend emails (owner notification + client invoice link)
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     let ownerEmail = ownerProfile?.email || quote.sender.email;
@@ -237,6 +429,7 @@ export async function POST(
     const safeAmount = escapeHtml(amountLabel);
     const safeNewInvNo = escapeHtml(newInvoiceDocNo);
     const safeNewInvUrl = escapeHtml(newInvoiceUrl || `${req.nextUrl.origin}/dashboard`);
+    const safeHashShort = escapeHtml(snapshotHash.slice(0, 16));
 
     if (ownerEmail) {
       await fetch("https://api.resend.com/emails", {
@@ -248,7 +441,7 @@ export async function POST(
         body: JSON.stringify({
           from: fromEmail,
           to: [ownerEmail],
-          subject: `Quote #${quote.documentNumber} Approved by ${finalApprover} (${amountLabel})`,
+          subject: `Quote ${quote.documentNumber} Approved by ${finalApprover} (${amountLabel})`,
           html: `
             <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
               <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
@@ -258,18 +451,21 @@ export async function POST(
                     Quotation Approved
                   </p>
                   <h1 style="margin:0 0 12px;font-size:20px;color:#0f172a;">
-                    ${safeApprover} approved Quote #${safeQuoteNo} (${safeAmount})
+                    ${safeApprover} approved Quote ${safeQuoteNo} (${safeAmount})
                   </h1>
+                  <p style="margin:0 0 12px;font-size:12px;color:#64748b;font-family:monospace;">
+                    Audit Snapshot: ${safeHashShort}
+                  </p>
                   <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
                     ${
                       autoConvert && newInvoiceUrl
-                        ? `An invoice (<strong>#${safeNewInvNo}</strong>) was automatically issued and shared with the client.`
-                        : `Open your Dashboard Quotes tab to review and convert this quotation into an invoice.`
+                        ? `Invoice <strong>${safeNewInvNo}</strong> was automatically issued and shared with the client.`
+                        : `Open your Dashboard Quotes tab to review and convert this quotation.`
                     }
                   </p>
                   <p style="margin:20px 0 0;">
                     <a href="${safeNewInvUrl}" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;">
-                      ${autoConvert ? `View Invoice #${safeNewInvNo}` : "Open Dashboard"}
+                      ${autoConvert ? `View Invoice ${safeNewInvNo}` : "Open Dashboard"}
                     </a>
                   </p>
                 </div>
@@ -288,10 +484,6 @@ export async function POST(
       const dueStr = formatDisplayDate(
         new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
       );
-      const safeHeading = escapeHtml(invHeading);
-      const safeClientName = escapeHtml(quote.client.name || "there");
-      const safeSender = escapeHtml(senderName);
-      const safeDueStr = escapeHtml(dueStr);
       await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -302,21 +494,21 @@ export async function POST(
           from: fromEmail,
           ...(ownerEmail ? { reply_to: ownerEmail } : {}),
           to: [quote.client.email],
-          subject: `${invHeading} #${newInvoiceDocNo} from ${senderName} (${amountLabel})`,
+          subject: `${invHeading} ${newInvoiceDocNo} from ${senderName} (${amountLabel})`,
           html: `
             <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
               <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
                 <div style="height:6px;background:#1a73e8;"></div>
                 <div style="padding:24px;">
                   <p style="margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#1a73e8;">
-                    ${safeHeading} #${safeNewInvNo}
+                    ${escapeHtml(invHeading)} ${safeNewInvNo}
                   </p>
                   <h1 style="margin:0 0 12px;font-size:22px;color:#0f172a;">
-                    ${safeAmount} <span style="font-size:14px;font-weight:500;color:#64748b;">due ${safeDueStr}</span>
+                    ${safeAmount} <span style="font-size:14px;font-weight:500;color:#64748b;">due ${escapeHtml(dueStr)}</span>
                   </h1>
                   <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
-                    Hi ${safeClientName},<br/>
-                    Thank you for approving Quote <strong>#${safeQuoteNo}</strong>. Your ${escapeHtml(invHeading.toLowerCase())} from <strong>${safeSender}</strong> is ready to view and pay below.
+                    Hi ${escapeHtml(quote.client.name || "there")},<br/>
+                    Thank you for approving Quote <strong>${safeQuoteNo}</strong>. Your ${escapeHtml(invHeading.toLowerCase())} from <strong>${escapeHtml(senderName)}</strong> is ready to view and pay below.
                   </p>
                   <p style="margin:22px 0;">
                     <a href="${safeNewInvUrl}" style="display:inline-block;padding:12px 22px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
@@ -336,8 +528,9 @@ export async function POST(
     {
       ok: true,
       autoConverted: autoConvert,
-      approvedAt: new Date().toISOString(),
+      approvedAt: nowIso,
       approvedBy: finalApprover,
+      snapshotHash,
       invoiceId: newInvoiceId,
       invoiceUrl: newInvoiceId ? `/i/${newInvoiceId}` : null,
     },

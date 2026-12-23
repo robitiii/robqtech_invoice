@@ -60,6 +60,20 @@ const ProModal = dynamic(
   () => import("@/components/ProModal").then((m) => m.ProModal),
   { ssr: false }
 );
+const PaymentsLedgerModal = dynamic(
+  () =>
+    import("@/components/PaymentsLedgerModal").then(
+      (m) => m.PaymentsLedgerModal
+    ),
+  { ssr: false }
+);
+const QuoteConversionModal = dynamic(
+  () =>
+    import("@/components/QuoteConversionModal").then(
+      (m) => m.QuoteConversionModal
+    ),
+  { ssr: false }
+);
 import { formatCurrency, formatDisplayDate } from "@/lib/invoice-utils";
 import {
   buildPdfFilename,
@@ -152,8 +166,13 @@ interface ApiKeyRow {
 const STATUS_BADGE: Record<DocumentStatus, string> = {
   DRAFT: "bg-slate-100 text-slate-700 ring-slate-200",
   SENT: "bg-sky-50 text-[#0369a1] ring-sky-200",
+  APPROVED: "bg-emerald-50 text-[#065f46] ring-emerald-200",
+  DEPOSIT_DUE: "bg-amber-50 text-amber-700 ring-amber-200",
+  PENDING_VERIFICATION: "bg-amber-50 text-amber-700 ring-amber-200",
+  PARTIALLY_PAID: "bg-blue-50 text-blue-700 ring-blue-200",
   PAID: "bg-emerald-50 text-[#065f46] ring-emerald-200",
   OVERDUE: "bg-rose-50 text-rose-700 ring-rose-200",
+  CREDITED: "bg-slate-100 text-slate-600 ring-slate-300",
 };
 
 export function DashboardClient({
@@ -203,6 +222,8 @@ export function DashboardClient({
   const [newKeyName, setNewKeyName] = useState("");
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [ledgerDoc, setLedgerDoc] = useState<DashboardInvoice | null>(null);
+  const [convertDoc, setConvertDoc] = useState<DashboardInvoice | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<
     "ALL" | "DRAFT" | "SENT" | "OVERDUE" | "PAID"
@@ -1863,13 +1884,22 @@ export function DashboardClient({
                             {
                               key: "actions",
                               header: "",
-                              widthClass: "w-[144px]",
+                              widthClass: "w-[228px]",
                               align: "right",
                               render: (doc) => (
                                 <div
-                                  className="inline-flex items-center gap-1.5"
+                                  className="inline-flex items-center gap-1"
                                   onClick={(e) => e.stopPropagation()}
                                 >
+                                  {section === "quotes" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConvertDoc(doc)}
+                                      className="rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                    >
+                                      Convert
+                                    </button>
+                                  )}
                                   {section === "quotes" && doc.convertedInvoiceId && (
                                     <button
                                       type="button"
@@ -1879,14 +1909,23 @@ export function DashboardClient({
                                       Invoice
                                     </button>
                                   )}
-                                  {section === "invoices" && doc.status !== "PAID" && (
+                                  {section === "invoices" && doc.documentType !== "CREDIT_NOTE" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setLedgerDoc(doc)}
+                                      className="rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                    >
+                                      Payments
+                                    </button>
+                                  )}
+                                  {section === "invoices" && doc.status !== "PAID" && doc.status !== "CREDITED" && (
                                     <button
                                       type="button"
                                       onClick={() => handleRemind(doc.id)}
                                       className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                      title="Send payment reminder"
                                     >
                                       <BellRing className="h-3 w-3" strokeWidth={1.75} />
-                                      <span>Remind</span>
                                     </button>
                                   )}
                                   <a
@@ -4673,6 +4712,31 @@ export function DashboardClient({
             </div>
           </div>
         )}
+      {ledgerDoc && (
+        <PaymentsLedgerModal
+          invoiceId={ledgerDoc.id}
+          documentNumber={ledgerDoc.documentNumber}
+          currency={ledgerDoc.currency}
+          onClose={() => setLedgerDoc(null)}
+          onChanged={() => {
+            loadData();
+          }}
+        />
+      )}
+      {convertDoc && (
+        <QuoteConversionModal
+          quoteId={convertDoc.id}
+          documentNumber={convertDoc.documentNumber}
+          currency={convertDoc.currency}
+          onClose={() => setConvertDoc(null)}
+          onConverted={(newInvId, docNum) => {
+            setConvertDoc(null);
+            setToast(`Issued ${docNum || "invoice"} from quote.`);
+            loadData();
+            openInvoiceDetail(newInvId);
+          }}
+        />
+      )}
     </div>
   );
 }

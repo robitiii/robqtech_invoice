@@ -42,7 +42,8 @@ export async function getDashboardBootstrapData(): Promise<DashboardBootstrapDat
         SELECT id, document_number, document_type, status, client_name, client_email,
                currency, total_cents, due_date, reminder_count, last_reminded_at,
                auto_remind, sent_at, paid_at, updated_at,
-               approved_at, approved_by, converted_invoice_id
+               approved_at, approved_by, converted_invoice_id,
+               issued_at, amount_paid_cents, source_quote_id, credit_for_invoice_id, template_key
         FROM invoices
         WHERE user_id = ${userId}
         ORDER BY updated_at DESC
@@ -112,6 +113,13 @@ export async function getDashboardBootstrapData(): Promise<DashboardBootstrapDat
     convertedInvoiceId: r.converted_invoice_id
       ? String(r.converted_invoice_id)
       : null,
+    issuedAt: r.issued_at ? String(r.issued_at) : null,
+    amountPaidCents: Number(r.amount_paid_cents ?? 0),
+    sourceQuoteId: r.source_quote_id ? String(r.source_quote_id) : null,
+    creditForInvoiceId: r.credit_for_invoice_id
+      ? String(r.credit_for_invoice_id)
+      : null,
+    templateKey: r.template_key ? String(r.template_key) : "clean",
   }));
 
   const clients: DashboardClientRow[] = clientRows.map((c) => ({

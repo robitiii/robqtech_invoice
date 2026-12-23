@@ -3,11 +3,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { getUserEntitlements } from "@/lib/entitlements";
 import {
+  nextDocumentNumber,
+  sequenceKindForDocumentType,
+} from "@/lib/document-sequences";
+import {
   calculateInvoiceTotals,
+  calculateInvoiceTotalsCents,
   formatCurrency,
   formatDisplayDate,
   getDocumentHeading,
 } from "@/lib/invoice-utils";
+import { computeSnapshotHash } from "@/lib/snapshots";
 import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import {
   escapeHtml,
@@ -54,30 +60,66 @@ export async function POST(req: NextRequest) {
       rawId !== "draft-default" && /^[a-zA-Z0-9_-]{4,64}$/.test(rawId);
     const invoiceId = hasValidId ? rawId : `inv_${crypto.randomUUID()}`;
 
+    const existingRows = hasValidId
+      ? await sql`
+          SELECT document_number, issued_at, snapshot_hash
+          FROM invoices
+          WHERE id = ${invoiceId} AND user_id = ${userId}
+          LIMIT 1
+        `
+      : [];
+    const existingRow = existingRows[0] ?? null;
+    const isAlreadyIssued = Boolean(existingRow?.issued_at);
+
+    let finalDocNumber = sanitized.documentNumber || "DRAFT";
+    if (isAlreadyIssued && existingRow?.document_number) {
+      finalDocNumber = String(existingRow.document_number);
+    } else if (!finalDocNumber || finalDocNumber.toUpperCase() === "DRAFT") {
+      finalDocNumber = await nextDocumentNumber(
+        userId,
+        sequenceKindForDocumentType(sanitized.documentType)
+      );
+    }
+
+    const nowIso = new Date().toISOString();
     const safePayNowUrl = sanitizeHttpsUrl(sanitized.payNowUrl);
     const sentInvoice: Invoice = {
       ...sanitized,
       id: invoiceId,
+      documentNumber: finalDocNumber,
       payNowUrl: safePayNowUrl ?? "",
       status: sanitized.status === "PAID" ? "PAID" : "SENT",
-      updatedAt: new Date().toISOString(),
+      issuedAt: isAlreadyIssued
+        ? String(existingRow!.issued_at)
+        : sanitized.issuedAt ?? nowIso,
+      updatedAt: nowIso,
     };
 
+    const snapshotHash =
+      isAlreadyIssued && existingRow?.snapshot_hash
+        ? String(existingRow.snapshot_hash)
+        : computeSnapshotHash(sentInvoice);
+    sentInvoice.snapshotHash = snapshotHash;
+
+    const totalsCents = calculateInvoiceTotalsCents(sentInvoice);
     const totals = calculateInvoiceTotals(sentInvoice);
-    const totalCents = Math.round(totals.total * 100);
+    const totalCents = totalsCents.totalCents;
     const payload = JSON.stringify(sentInvoice);
     const dueDate = sentInvoice.dueDate || null;
+    const cachedPdfKey = `pdf/${userId}/${invoiceId}/${snapshotHash.slice(0, 12)}.pdf`;
 
     const upserted = await sql`
       INSERT INTO invoices (
         id, user_id, document_number, document_type, status,
         client_name, client_email, currency, total_cents,
-        payload_json, payment_link_url, due_date, sent_at, updated_at
+        payload_json, payment_link_url, due_date, sent_at,
+        issued_at, snapshot_hash, snapshot_json, cached_pdf_key,
+        template_key, updated_at
       )
       VALUES (
         ${invoiceId},
         ${userId},
-        ${sentInvoice.documentNumber || "INV-001"},
+        ${sentInvoice.documentNumber},
         ${sentInvoice.documentType},
         ${sentInvoice.status},
         ${sentInvoice.client.name || ""},
@@ -88,21 +130,24 @@ export async function POST(req: NextRequest) {
         ${sentInvoice.payNowEnabled ? safePayNowUrl : null},
         ${dueDate}::date,
         NOW(),
+        ${sentInvoice.issuedAt}::timestamptz,
+        ${snapshotHash},
+        ${payload}::jsonb,
+        ${cachedPdfKey},
+        ${sentInvoice.templateKey ?? "clean"},
         NOW()
       )
       ON CONFLICT (id)
       DO UPDATE SET
-        document_number = EXCLUDED.document_number,
-        document_type = EXCLUDED.document_type,
-        status = EXCLUDED.status,
-        client_name = EXCLUDED.client_name,
-        client_email = EXCLUDED.client_email,
-        currency = EXCLUDED.currency,
-        total_cents = EXCLUDED.total_cents,
-        payload_json = EXCLUDED.payload_json,
-        payment_link_url = EXCLUDED.payment_link_url,
-        due_date = EXCLUDED.due_date,
+        document_number = COALESCE(invoices.document_number, EXCLUDED.document_number),
+        status = CASE WHEN invoices.status = 'PAID' THEN invoices.status ELSE EXCLUDED.status END,
         sent_at = NOW(),
+        issued_at = COALESCE(invoices.issued_at, EXCLUDED.issued_at),
+        snapshot_hash = COALESCE(invoices.snapshot_hash, EXCLUDED.snapshot_hash),
+        snapshot_json = COALESCE(invoices.snapshot_json, EXCLUDED.snapshot_json),
+        cached_pdf_key = COALESCE(invoices.cached_pdf_key, EXCLUDED.cached_pdf_key),
+        payload_json = CASE WHEN invoices.issued_at IS NOT NULL THEN invoices.payload_json ELSE EXCLUDED.payload_json END,
+        payment_link_url = EXCLUDED.payment_link_url,
         updated_at = NOW()
       WHERE invoices.user_id = ${userId}
       RETURNING id

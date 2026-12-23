@@ -166,6 +166,103 @@ export async function ensureSchema(): Promise<void> {
         )
       `,
       tx`CREATE INDEX IF NOT EXISTS idx_payfast_checkouts_user_created ON payfast_checkouts(user_id, created_at DESC)`,
+      // Phase 4 P0 schema: templates, presets, payment schedules, quote acceptances, payment ledger, sequences
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS issued_at TIMESTAMPTZ`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS snapshot_hash TEXT`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS snapshot_json JSONB`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cached_pdf_key TEXT`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS source_quote_id TEXT`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS credit_for_invoice_id TEXT`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS amount_paid_cents BIGINT NOT NULL DEFAULT 0`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS template_key TEXT NOT NULL DEFAULT 'clean'`,
+      tx`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS public_token TEXT`,
+      tx`
+        CREATE TABLE IF NOT EXISTS document_templates (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          doc_type TEXT NOT NULL,
+          client_id TEXT,
+          preset_key TEXT NOT NULL DEFAULT 'clean',
+          theme_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+          is_default BOOLEAN NOT NULL DEFAULT TRUE,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `,
+      tx`CREATE INDEX IF NOT EXISTS idx_document_templates_user_type ON document_templates(user_id, doc_type)`,
+      tx`
+        CREATE TABLE IF NOT EXISTS content_presets (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          category TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          is_default BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `,
+      tx`CREATE INDEX IF NOT EXISTS idx_content_presets_user_cat ON content_presets(user_id, category)`,
+      tx`
+        CREATE TABLE IF NOT EXISTS payment_schedules (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          quote_id TEXT NOT NULL,
+          sort_order INT NOT NULL DEFAULT 0,
+          label TEXT NOT NULL,
+          percentage NUMERIC(6, 2) NOT NULL,
+          amount_cents BIGINT NOT NULL,
+          due_label TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'planned',
+          invoice_id TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `,
+      tx`CREATE INDEX IF NOT EXISTS idx_payment_schedules_quote ON payment_schedules(quote_id, sort_order)`,
+      tx`CREATE INDEX IF NOT EXISTS idx_payment_schedules_invoice ON payment_schedules(invoice_id)`,
+      tx`
+        CREATE TABLE IF NOT EXISTS quote_acceptances (
+          id TEXT PRIMARY KEY,
+          quote_id TEXT NOT NULL,
+          owner_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          signer_name TEXT NOT NULL DEFAULT '',
+          signer_email TEXT NOT NULL DEFAULT '',
+          accepted_terms BOOLEAN NOT NULL DEFAULT FALSE,
+          signature_data_url TEXT,
+          revision_note TEXT NOT NULL DEFAULT '',
+          snapshot_hash TEXT NOT NULL DEFAULT '',
+          ip_address TEXT NOT NULL DEFAULT '',
+          user_agent TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `,
+      tx`CREATE INDEX IF NOT EXISTS idx_quote_acceptances_quote ON quote_acceptances(quote_id, created_at DESC)`,
+      tx`
+        CREATE TABLE IF NOT EXISTS invoice_payments (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          invoice_id TEXT NOT NULL,
+          amount_cents BIGINT NOT NULL,
+          method TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending_verification',
+          reference TEXT NOT NULL DEFAULT '',
+          note TEXT NOT NULL DEFAULT '',
+          paid_at TIMESTAMPTZ,
+          verified_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `,
+      tx`CREATE INDEX IF NOT EXISTS idx_invoice_payments_invoice ON invoice_payments(invoice_id, created_at DESC)`,
+      tx`CREATE INDEX IF NOT EXISTS idx_invoice_payments_user_status ON invoice_payments(user_id, status)`,
+      tx`
+        CREATE TABLE IF NOT EXISTS document_sequences (
+          user_id TEXT NOT NULL,
+          doc_kind TEXT NOT NULL,
+          seq_year INT NOT NULL,
+          last_value INT NOT NULL DEFAULT 0,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, doc_kind, seq_year)
+        )
+      `,
     ]);
     schemaInitialized = true;
   })().catch((err) => {

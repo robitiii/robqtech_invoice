@@ -28,6 +28,62 @@ export const ACCENT_SWATCHES: { name: string; hex: string }[] = [
 
 export const VAT_RATE = 0.15;
 export const SARS_FULL_TAX_THRESHOLD = 5000;
+export const SARS_FULL_TAX_THRESHOLD_CENTS = 500000;
+
+export function randsToCents(amount: number): number {
+  const safe = Number(amount);
+  if (!Number.isFinite(safe)) return 0;
+  return Math.round(safe * 100);
+}
+
+export function centsToRands(cents: number): number {
+  const safe = Number.isFinite(cents) ? Math.round(cents) : 0;
+  return safe / 100;
+}
+
+export function calculateLineTotalCents(
+  quantity: number,
+  unitRate: number
+): number {
+  const safeQty = Math.max(0, Number(quantity) || 0);
+  const unitCents = Math.max(0, randsToCents(Number(unitRate) || 0));
+  return Math.round(safeQty * unitCents);
+}
+
+/**
+ * Splits an integer-cent total by percentages so the parts ALWAYS sum
+ * exactly to totalCents (zero off-by-1-cent rounding drift).
+ */
+export function splitTotalByPercentages(
+  totalCents: number,
+  percentages: number[]
+): number[] {
+  const safeTotal = Math.max(0, Math.round(totalCents));
+  if (!Array.isArray(percentages) || percentages.length === 0) {
+    throw new Error("At least one milestone percentage is required.");
+  }
+  const normalized = percentages.map((p) => Number(p));
+  if (normalized.some((p) => !Number.isFinite(p) || p <= 0)) {
+    throw new Error("Milestone percentages must be positive numbers.");
+  }
+  const pctSum = normalized.reduce((acc, p) => acc + p, 0);
+  if (Math.abs(pctSum - 100) > 0.01) {
+    throw new Error(`Milestone percentages must sum to 100 (got ${pctSum}).`);
+  }
+
+  const parts: number[] = [];
+  let allocated = 0;
+  for (let i = 0; i < normalized.length; i++) {
+    if (i === normalized.length - 1) {
+      parts.push(safeTotal - allocated);
+    } else {
+      const share = Math.round((safeTotal * normalized[i]) / 100);
+      parts.push(share);
+      allocated += share;
+    }
+  }
+  return parts;
+}
 
 export function getCurrencySymbol(currency: CurrencyCode): string {
   return CURRENCY_OPTIONS.find((c) => c.code === currency)?.symbol ?? "R";
@@ -47,55 +103,86 @@ export function getDocumentHeading(
   documentType: DocumentType,
   vatRegistered: boolean
 ): string {
-  if (documentType === "QUOTE") return "QUOTE";
+  if (documentType === "QUOTE") return "QUOTATION";
+  if (documentType === "CREDIT_NOTE") return "CREDIT NOTE";
   if (vatRegistered || documentType === "TAX_INVOICE") return "TAX INVOICE";
   return "INVOICE";
 }
 
-export function calculateInvoiceTotals(invoice: Invoice): InvoiceTotals {
-  const subtotal = invoice.items.reduce((sum, item) => {
-    const qty = Math.max(0, Number(item.quantity) || 0);
-    const rate = Math.max(0, Number(item.unitRate) || 0);
-    return sum + qty * rate;
-  }, 0);
+export function calculateInvoiceTotalsCents(invoice: Invoice): {
+  subtotalCents: number;
+  discountCents: number;
+  netSubtotalCents: number;
+  vatCents: number;
+  totalCents: number;
+  amountPaidCents: number;
+  balanceDueCents: number;
+  requiresFullTaxInvoiceDetails: boolean;
+} {
+  const subtotalCents = invoice.items.reduce(
+    (sum, item) => sum + calculateLineTotalCents(item.quantity, item.unitRate),
+    0
+  );
 
-  let discountAmount = 0;
+  let discountCents = 0;
   const rawDiscount = Math.max(0, Number(invoice.discountValue) || 0);
   if (invoice.discountType === "PERCENTAGE") {
-    discountAmount = subtotal * (Math.min(100, rawDiscount) / 100);
+    // Integer basis points (1% = 100 bps) for deterministic integer rounding
+    const clampedBps = Math.min(10000, Math.round(rawDiscount * 100));
+    discountCents = Math.round((subtotalCents * clampedBps) / 10000);
   } else {
-    discountAmount = Math.min(subtotal, rawDiscount);
+    discountCents = Math.min(subtotalCents, randsToCents(rawDiscount));
   }
 
-  const netSubtotal = Math.max(0, subtotal - discountAmount);
+  const netSubtotalCents = Math.max(0, subtotalCents - discountCents);
 
-  // Proportionally apply discount to taxable items for accurate VAT calculation
-  const taxableRaw = invoice.items.reduce((sum, item) => {
+  // Proportionally apply discount to taxable items in integer cents
+  const taxableRawCents = invoice.items.reduce((sum, item) => {
     if (!item.taxable) return sum;
-    const qty = Math.max(0, Number(item.quantity) || 0);
-    const rate = Math.max(0, Number(item.unitRate) || 0);
-    return sum + qty * rate;
+    return sum + calculateLineTotalCents(item.quantity, item.unitRate);
   }, 0);
 
-  const taxableRatio = subtotal > 0 ? taxableRaw / subtotal : 0;
-  const taxableNet = netSubtotal * taxableRatio;
+  const taxableNetCents =
+    subtotalCents > 0
+      ? Math.round((netSubtotalCents * taxableRawCents) / subtotalCents)
+      : 0;
 
-  const vatAmount = invoice.vatRegistered ? taxableNet * VAT_RATE : 0;
-  const total = netSubtotal + vatAmount;
-  const amountPaid = Math.max(0, Number(invoice.amountPaid) || 0);
-  const balanceDue = Math.max(0, total - amountPaid);
+  const vatCents = invoice.vatRegistered
+    ? Math.round((taxableNetCents * 15) / 100)
+    : 0;
+
+  const totalCents = netSubtotalCents + vatCents;
+  const amountPaidCents = Math.max(
+    0,
+    randsToCents(Number(invoice.amountPaid) || 0)
+  );
+  const balanceDueCents = Math.max(0, totalCents - amountPaidCents);
 
   const requiresFullTaxInvoiceDetails =
-    invoice.vatRegistered && total > SARS_FULL_TAX_THRESHOLD;
+    invoice.vatRegistered && totalCents > SARS_FULL_TAX_THRESHOLD_CENTS;
 
   return {
-    subtotal,
-    discountAmount,
-    netSubtotal,
-    vatAmount,
-    total,
-    balanceDue,
+    subtotalCents,
+    discountCents,
+    netSubtotalCents,
+    vatCents,
+    totalCents,
+    amountPaidCents,
+    balanceDueCents,
     requiresFullTaxInvoiceDetails,
+  };
+}
+
+export function calculateInvoiceTotals(invoice: Invoice): InvoiceTotals {
+  const c = calculateInvoiceTotalsCents(invoice);
+  return {
+    subtotal: centsToRands(c.subtotalCents),
+    discountAmount: centsToRands(c.discountCents),
+    netSubtotal: centsToRands(c.netSubtotalCents),
+    vatAmount: centsToRands(c.vatCents),
+    total: centsToRands(c.totalCents),
+    balanceDue: centsToRands(c.balanceDueCents),
+    ...c,
   };
 }
 
@@ -210,6 +297,8 @@ export function createDefaultInvoice(issueDateOverride?: string): Invoice {
     payNowEnabled: false,
     payNowUrl: "",
     removeBranding: false,
+    templateKey: "clean",
+    editorMode: "quick",
     updatedAt: issue,
   };
 }
@@ -220,7 +309,7 @@ export function createBlankInvoice(issueDateOverride?: string): Invoice {
     id: "draft-default",
     documentType: "INVOICE",
     status: "DRAFT",
-    documentNumber: "INV-001",
+    documentNumber: "DRAFT",
     poNumber: "",
     issueDate: issue,
     dueDate: computeDueDate(issue, "NET_14"),
@@ -267,6 +356,8 @@ export function createBlankInvoice(issueDateOverride?: string): Invoice {
     payNowEnabled: false,
     payNowUrl: "",
     removeBranding: false,
+    templateKey: "clean",
+    editorMode: "quick",
     updatedAt: issue,
   };
 }

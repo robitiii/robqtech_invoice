@@ -5,7 +5,7 @@ import {
   MAX_FREE_SAVED_INVOICES,
   getUserEntitlements,
 } from "@/lib/entitlements";
-import { calculateInvoiceTotals } from "@/lib/invoice-utils";
+import { calculateInvoiceTotalsCents } from "@/lib/invoice-utils";
 import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import { sanitizeHttpsUrl } from "@/lib/security";
 import { Invoice, SavedInvoiceSummary } from "@/types/invoice";
@@ -75,10 +75,22 @@ export async function POST(req: NextRequest) {
       getUserEntitlements(userId),
       hasValidId
         ? sql`
-            SELECT id FROM invoices WHERE id = ${invoiceId} AND user_id = ${userId} LIMIT 1
+            SELECT id, issued_at FROM invoices WHERE id = ${invoiceId} AND user_id = ${userId} LIMIT 1
           `
         : Promise.resolve([]),
     ]);
+
+    // Issued documents are immutable — adjustments must use a Credit Note
+    if (existing.length > 0 && existing[0].issued_at) {
+      return NextResponse.json(
+        {
+          code: "DOCUMENT_LOCKED",
+          error:
+            "This document has been issued and locked. Issue a Credit Note to make adjustments.",
+        },
+        { status: 409 }
+      );
+    }
 
     // Enforce Standard/Pro guardrails on branding, logo, & pay-now
     const sanitizedInvoice = applyEntitlementsToInvoice(inv, entitlements);
@@ -99,28 +111,37 @@ export async function POST(req: NextRequest) {
     }
 
     const safePayNowUrl = sanitizeHttpsUrl(sanitizedInvoice.payNowUrl);
+    const safeProposalUrl = sanitizedInvoice.externalProposalUrl
+      ? sanitizeHttpsUrl(sanitizedInvoice.externalProposalUrl) ?? ""
+      : "";
     const finalInvoice: Invoice = {
       ...sanitizedInvoice,
       id: invoiceId,
       payNowUrl: safePayNowUrl ?? "",
+      externalProposalUrl: safeProposalUrl,
+      templateKey: sanitizedInvoice.templateKey ?? "clean",
       updatedAt: new Date().toISOString(),
     };
 
-    const totals = calculateInvoiceTotals(finalInvoice);
-    const totalCents = Math.round(totals.total * 100);
+    const totalsCents = calculateInvoiceTotalsCents(finalInvoice);
+    const totalCents = totalsCents.totalCents;
     const payload = JSON.stringify(finalInvoice);
     const dueDate = finalInvoice.dueDate || null;
+    const templateKey = finalInvoice.templateKey ?? "clean";
+    const sourceQuoteId = finalInvoice.sourceQuoteId ?? null;
+    const creditForInvoiceId = finalInvoice.creditForInvoiceId ?? null;
 
     const upserted = await sql`
       INSERT INTO invoices (
         id, user_id, document_number, document_type, status,
         client_name, client_email, currency, total_cents,
-        payload_json, payment_link_url, due_date, updated_at
+        payload_json, payment_link_url, due_date,
+        template_key, source_quote_id, credit_for_invoice_id, updated_at
       )
       VALUES (
         ${invoiceId},
         ${userId},
-        ${finalInvoice.documentNumber || "INV-001"},
+        ${finalInvoice.documentNumber || "DRAFT"},
         ${finalInvoice.documentType},
         ${finalInvoice.status},
         ${finalInvoice.client.name || ""},
@@ -130,6 +151,9 @@ export async function POST(req: NextRequest) {
         ${payload}::jsonb,
         ${finalInvoice.payNowEnabled ? safePayNowUrl : null},
         ${dueDate}::date,
+        ${templateKey},
+        ${sourceQuoteId},
+        ${creditForInvoiceId},
         NOW()
       )
       ON CONFLICT (id)
@@ -144,8 +168,11 @@ export async function POST(req: NextRequest) {
         payload_json = EXCLUDED.payload_json,
         payment_link_url = EXCLUDED.payment_link_url,
         due_date = EXCLUDED.due_date,
+        template_key = EXCLUDED.template_key,
+        source_quote_id = COALESCE(EXCLUDED.source_quote_id, invoices.source_quote_id),
+        credit_for_invoice_id = COALESCE(EXCLUDED.credit_for_invoice_id, invoices.credit_for_invoice_id),
         updated_at = NOW()
-      WHERE invoices.user_id = ${userId}
+      WHERE invoices.user_id = ${userId} AND invoices.issued_at IS NULL
       RETURNING id
     `;
 
