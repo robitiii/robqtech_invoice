@@ -1234,57 +1234,69 @@ export function DashboardClient({
                   }
                 }}
                 aria-label="Notifications"
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               >
-                <Bell className="h-4 w-4" />
+                <Bell className="h-4 w-4" strokeWidth={1.75} />
                 {notifications.filter((n) => !n.read).length > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold tabular-nums text-white">
                     {notifications.filter((n) => !n.read).length}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 top-11 z-50 w-80 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="text-xs font-bold text-slate-900">
-                      Notifications
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-700"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  {notifications.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-500">
-                      No notifications yet. Quote approvals and client intake
-                      submissions appear here.
-                    </p>
-                  ) : (
-                    <div className="max-h-72 space-y-1.5 overflow-y-auto">
-                      {notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className={`rounded-xl border p-2.5 text-xs ${
-                            n.read
-                              ? "border-slate-100 bg-slate-50/50"
-                              : "border-sky-200 bg-sky-50/50"
-                          }`}
-                        >
-                          <p className="font-bold text-slate-900">{n.title}</p>
-                          {n.body && (
-                            <p className="mt-0.5 text-[11px] text-slate-600">
-                              {n.body}
-                            </p>
-                          )}
-                        </div>
-                      ))}
+                <>
+                  <div
+                    onClick={() => setNotifOpen(false)}
+                    className="fixed inset-0 z-40 bg-slate-900/15 sm:bg-transparent"
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="dialog"
+                    aria-label="Notifications"
+                    className="fixed inset-x-3 top-[64px] z-50 max-h-[70vh] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
+                  >
+                    <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2.5">
+                      <span className="text-xs font-semibold text-[var(--text-primary)]">
+                        Notifications
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        aria-label="Close notifications"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                      >
+                        <X className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
                     </div>
-                  )}
-                </div>
+                    {notifications.length === 0 ? (
+                      <p className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                        No notifications yet. Quote approvals and client intake
+                        submissions appear here.
+                      </p>
+                    ) : (
+                      <div className="max-h-[60vh] divide-y divide-[var(--border-subtle)] overflow-y-auto sm:max-h-72">
+                        {notifications.map((n) => (
+                          <div
+                            key={n.id}
+                            className={`px-4 py-3 text-xs ${
+                              n.read ? "" : "bg-sky-500/10"
+                            }`}
+                          >
+                            <p className="break-words font-semibold text-[var(--text-primary)]">
+                              {n.title}
+                            </p>
+                            {n.body && (
+                              <p className="mt-0.5 break-words text-[11px] leading-relaxed text-[var(--text-muted)]">
+                                {n.body}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
             </div>
 
