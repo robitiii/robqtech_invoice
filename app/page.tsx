@@ -8,31 +8,29 @@ import {
 } from "@clerk/nextjs";
 import {
   ArrowRight,
-  Bank,
-  BellRinging,
-  Briefcase,
-  CaretDown,
-  CheckCircle,
-  CrownSimple,
+  BellRing,
+  BookText,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Crown,
+  FileCheck2,
   FileText,
-  HardHat,
-  Lightning,
-  LinkSimple,
-  ArrowsLeftRight,
-  Receipt,
+  Landmark,
+  Layers,
+  MessageCircle,
+  Minus,
   ShieldCheck,
-  WhatsappLogo,
-} from "@phosphor-icons/react/dist/ssr";
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { RobQTechLogo } from "@/components/RobQTechLogo";
-import { HeroMiniInvoice } from "@/components/HeroMiniInvoice";
-import {
-  DashboardShowcase,
-  QuotationsShowcase,
-} from "@/components/LandingShowcases";
 import {
   DesktopNavLinks,
   MobileStickyNavStrip,
 } from "@/components/LandingNavLinks";
+import { HeroTemplateShowcase } from "@/components/landing/HeroTemplateShowcase";
+import { TemplateGallery } from "@/components/landing/TemplateGallery";
 
 const WEBSITE_JSON_LD = {
   "@context": "https://schema.org",
@@ -75,119 +73,111 @@ const SOFTWARE_JSON_LD = {
   ],
 };
 
-const JOURNEY_STEPS = [
+const CAPABILITIES = [
+  "ZAR Native Pricing",
+  "15% SARS VAT Toggle",
+  "EFT & PayShap Details",
+  "PayFast Payment Links",
+  "WhatsApp-First Sharing",
+];
+
+const BEFORE_ITEMS = [
+  "Re-typing client details and line items inside Canva for every job",
+  "Manual VAT calculations in Excel that drift by a cent on discounts",
+  "Free invoicing tools that cap your client list or add forced watermarks",
+  "Switching between WhatsApp, email, and PDFs to see who actually paid",
+  "Chasing overdue EFTs manually every Friday afternoon",
+];
+
+const AFTER_ITEMS = [
+  "Four brand-grade A4 templates ready to switch in one click",
+  "Exact 15% SARS VAT toggling with Tax Invoice wording handled automatically",
+  "Send quotes on WhatsApp in 15 seconds and convert approved quotes in one tap",
+  "EFT, PayShap ID, and PayFast links displayed cleanly on every document",
+  "One calm dashboard showing Paid, Pending, and Overdue with auto reminders",
+];
+
+const BENTO_FEATURES = [
+  {
+    icon: BookText,
+    title: "Scope & Terms Library",
+    desc: "Save standard labour scopes, exclusions, and payment terms once so every quote and invoice stays consistent and fast to send.",
+  },
+  {
+    icon: Layers,
+    title: "Deposits & Milestone Billing",
+    desc: "Turn approved quotes into a single 100% invoice, a 50/50 deposit pair, or milestone stages with clear balance summaries.",
+  },
+  {
+    icon: FileCheck2,
+    title: "Online Quote Approval",
+    desc: "Share a hosted link where clients review and approve quotations with zero login required—then convert to an invoice in one tap.",
+  },
+  {
+    icon: Landmark,
+    title: "SA EFT, PayShap & PayFast",
+    desc: "Present FNB, Capitec, Standard Bank, or any SA bank account alongside your PayShap ID and PayFast subscription or Pay Now links.",
+  },
+  {
+    icon: BellRing,
+    title: "Automated Overdue Follow-Ups",
+    desc: "Daily checks mark past-due invoices Overdue and send polite Resend follow-up reminders on Pro so you get paid without chasing.",
+  },
+  {
+    icon: SlidersHorizontal,
+    title: "Quick Mode & Service Mode",
+    desc: "Use the guided 4-step phone flow for 15-second trades quotes, or expand into Full Editor for PO numbers, discounts, and detailed line items.",
+  },
+];
+
+const WORKFLOW_STEPS = [
   {
     step: "01",
-    title: "Let your client fill their details",
-    desc: "Send your personal link on WhatsApp. Your client types their own company name, address, and VAT number once—no back-and-forth typing.",
+    title: "Set your brand & template once",
+    desc: "Upload your logo, pick one of four A4 templates, add your VAT number, and save your EFT or PayShap details to your account.",
   },
   {
     step: "02",
-    title: "Send an A4 quote in 15s",
-    desc: "Add labour, materials, and 15% VAT on your phone, then share the clean A4 quote straight to WhatsApp or email.",
+    title: "Draft a quote or invoice in seconds",
+    desc: "Add line items, toggle 15% SARS VAT on or off, and watch the live A4 preview update in real time on phone or desktop.",
   },
   {
     step: "03",
-    title: "Turn quote into invoice in 1 click",
-    desc: "When the client approves your quote, turn it into a Tax Invoice in one tap—with your EFT & PayShap details ready.",
-  },
-  {
-    step: "04",
-    title: "See who paid & chase late EFTs",
-    desc: "Check what is Paid, Pending, or Overdue in one place while automatic reminders follow up on unpaid invoices.",
-  },
-];
-
-const FEATURES = [
-  {
-    icon: ArrowsLeftRight,
-    title: "1-Click Quote to Invoice",
-    desc: "Stop re-typing accepted quotes. Convert any quotation into a numbered Tax Invoice with one click inside your Dashboard.",
-  },
-  {
-    icon: LinkSimple,
-    title: "Live Client Intake URL",
-    desc: "Send your personal /intake link on WhatsApp. Clients fill in their own billing & VAT details once—and you get notified immediately.",
-  },
-  {
-    icon: WhatsappLogo,
-    title: "Mobile-First WhatsApp PDFs",
-    desc: "Create, preview, and share crisp A4 PDFs directly from your phone via WhatsApp or email—built for business owners on the move.",
-  },
-  {
-    icon: Receipt,
-    title: "15% SARS VAT Compliance",
-    desc: "Toggle VAT registration on or off. Automatically switches to Tax Invoice, calculates 15% VAT, and flags the R5,000 Full Tax Invoice rule.",
-  },
-  {
-    icon: BellRinging,
-    title: "Automated Overdue Follow-Ups",
-    desc: "Daily checks mark past-due invoices Overdue and send polite follow-up emails automatically so you get paid without awkward chasing.",
-  },
-  {
-    icon: Bank,
-    title: "SA EFT, PayShap & API",
-    desc: "Display your bank, branch code, PayShap ID, and reference on every PDF—plus REST API keys on Pro for external portals.",
-  },
-];
-
-const INDUSTRIES = [
-  {
-    icon: Lightning,
-    title: "Electricians & Solar Installers",
-    desc: "Quote inverters, panels, DB boards, CoCs, and labour in 15 seconds. Turn accepted quotes into invoices in one tap.",
-  },
-  {
-    icon: HardHat,
-    title: "Plumbers, Builders & Contractors",
-    desc: "Send quotes from site on your phone. Let clients enter their own address via your link while you focus on the job.",
-  },
-  {
-    icon: Briefcase,
-    title: "Freelancers & Small Businesses",
-    desc: "Send clean white-label Tax Invoices, see who has paid, and let automatic reminders chase overdue EFTs.",
+    title: "Share on WhatsApp, get approved & get paid",
+    desc: "Export a clean A4 PDF directly to WhatsApp or share a live hosted link on Pro—then track Paid, Pending, and Overdue in one dashboard.",
   },
 ];
 
 const FAQS = [
   {
-    q: "Can I create both Quotations and Tax Invoices?",
-    a: "Yes. You can switch between Quotation, Invoice, and SARS-compliant 15% VAT Tax Invoice in the workspace, and convert any accepted Quotation into an Invoice in one click from your Dashboard.",
+    q: "Does it handle both 15% SARS VAT and non-VAT businesses?",
+    a: "Yes. Toggle VAT registration off for clean non-VAT invoices, or switch it on to automatically display Tax Invoice wording, seller and client VAT numbers, VAT-exclusive subtotals, 15% VAT, and the SARS R5,000 full tax invoice rule.",
   },
   {
-    q: "Does it work if I am not VAT registered?",
-    a: "Yes. Simply leave the 15% VAT toggle off and RobQTech Billing formats your document as a clean Invoice or Quotation without charging VAT. Turn it on anytime if your business is VAT registered.",
+    q: "Can RobQTech Billing replace Canva and Zoho Invoice for daily billing?",
+    a: "Yes. You get four clean, brand-grade A4 templates with live accent colors and your logo, paired with client directories, quote-to-invoice conversion, and payment status tracking—so you never rebuild invoices by hand in Canva.",
   },
   {
-    q: "How do South African clients pay me?",
-    a: "Every invoice includes a clean South African EFT & PayShap block (Bank, Account Number, Branch Code, PayShap ID, and Invoice Reference). On Pro, you can also embed a Pay Now link on your hosted invoice page.",
+    q: "How do deposits and milestone invoices work?",
+    a: "You can issue full 100% invoices or structure deposits and milestone billing linked to an accepted quote, keeping contract totals, amounts paid, and remaining balances transparent for South African property and project clients.",
   },
   {
-    q: "Can I try it without creating an account first?",
-    a: "Yes. Click 'Try free without an account' to open the live A4 editor and download PDFs immediately. When you're ready to save to the cloud, convert quotes, or automate reminders, sign up free in seconds.",
+    q: "What is the difference between SA EFT / PayShap and PayFast?",
+    a: "Every invoice can display your own South African bank EFT details and PayShap ID at zero gateway fee. RobQTech Billing Standard and Pro subscriptions are processed securely via PayFast, and Pro users can embed Pay Now links on client invoices.",
   },
   {
-    q: "What happens if I cancel the 7-day Pro free trial?",
-    a: "You can cancel anytime in one click from Account & Plan before your trial ends and you will not be billed. Your saved invoices, clients, and PDFs stay safe on the Free tier.",
+    q: "Are my saved invoices and clients safe on the Free plan or after a trial?",
+    a: "Yes. If a 7-day Pro trial ends, your saved invoices, quotes, clients, and PDFs remain completely intact. Automated follow-ups, intake links, Pay Now links, and API keys simply pause until you choose Standard or Pro.",
+  },
+  {
+    q: "Do I own my business and client data?",
+    a: "Yes. Your records are stored strictly under your authenticated account in Neon PostgreSQL, isolated per user, and accessible anytime. RobQTech Solutions complies with South African POPIA principles and never sells client lists.",
   },
 ];
 
 export default function LandingPage() {
-  const faqJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: FAQS.map((item) => ({
-      "@type": "Question",
-      name: item.q,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: item.a,
-      },
-    })),
-  };
-
   return (
-    <div id="top" className="min-h-screen overflow-x-clip bg-[#fafbfc] text-slate-900">
+    <div className="min-h-screen bg-white text-slate-900">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD) }}
@@ -196,172 +186,304 @@ export default function LandingPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(SOFTWARE_JSON_LD) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
 
-      {/* Top Navigation */}
-      <header className="relative z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur md:sticky md:top-0">
+      {/* 1. Sticky Minimal White Header */}
+      <header className="relative z-40 border-b border-slate-200 bg-white/95 backdrop-blur md:sticky md:top-0">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" className="shrink-0">
-            <RobQTechLogo showSubtext={false} />
+          <Link href="/" aria-label="RobQTech Billing Home" className="shrink-0">
+            <RobQTechLogo compactMobile showSubtext={false} />
           </Link>
 
           <DesktopNavLinks />
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Suspense fallback={null}>
               <Show when="signed-out">
-                <SignInButton mode="modal" forceRedirectUrl="/dashboard">
+                <SignInButton mode="modal">
                   <button
                     type="button"
-                    className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    className="inline-flex h-9 items-center rounded-md px-3 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950"
                   >
                     Sign in
                   </button>
                 </SignInButton>
-                <SignUpButton mode="modal" forceRedirectUrl="/app">
+                <SignUpButton mode="modal">
                   <button
                     type="button"
-                    className="rounded-lg bg-slate-950 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#0284c7]"
+                    className="inline-flex h-9 items-center rounded-md bg-[#1a73e8] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1557b0]"
                   >
-                    Get started
+                    Start Free
                   </button>
                 </SignUpButton>
               </Show>
               <Show when="signed-in">
                 <Link
-                  href="/dashboard"
-                  className="hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex"
-                >
-                  Dashboard
-                </Link>
-                <Link
                   href="/app"
-                  className="rounded-lg bg-[#0284c7] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#0369a1]"
+                  className="inline-flex h-9 items-center rounded-md bg-[#1a73e8] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1557b0]"
                 >
                   Open Workspace
                 </Link>
-                <UserButton />
+                <div className="flex h-9 w-9 items-center justify-center">
+                  <UserButton />
+                </div>
               </Show>
             </Suspense>
           </div>
         </div>
       </header>
 
-      {/* Sticky Mobile Quick Navigation Strip */}
       <MobileStickyNavStrip />
 
-      {/* Split Editorial Hero (statements.now-inspired) */}
-      <section className="mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 lg:pt-20">
-        <div className="grid items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-              Quotes &amp; Invoices on Your Phone
-            </p>
-            <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl lg:leading-[1.06]">
-              Send quotes &amp; invoices on WhatsApp in 15 seconds.
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-              Built for South African electricians, plumbers, solar installers,
-              contractors, and freelancers. Create clean A4 quotes and invoices
-              from your phone, share on WhatsApp, and track who has paid.
-            </p>
-
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link
-                href="/app"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0284c7] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0369a1]"
-              >
-                <span>Create Your First Invoice Free</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-
-              <Suspense fallback={null}>
-                <Show when="signed-out">
-                  <SignUpButton
-                    mode="modal"
-                    forceRedirectUrl="/dashboard/account?plan=PRO"
-                  >
-                    <button
-                      type="button"
-                      className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
-                    >
-                      Start 7-Day Pro Trial
-                    </button>
-                  </SignUpButton>
-                </Show>
-                <Show when="signed-in">
-                  <Link
-                    href="/dashboard"
-                    className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
-                  >
-                    Open Dashboard
-                  </Link>
-                </Show>
-              </Suspense>
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-500">
-              <span>Free tier: 5 cloud docs</span>
-              <span>&bull;</span>
-              <span>Standard R29.99/mo</span>
-              <span>&bull;</span>
-              <span>Pro R89.99/mo (Cancel anytime)</span>
-            </div>
+      {/* 2. Deep Obsidian Hero + Rising Live Interactive A4 Showcase */}
+      <section className="relative overflow-hidden bg-[#070b14] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 68% 48% at 50% 0%, rgba(59,130,246,0.22), rgba(7,11,20,0) 70%)",
+          }}
+        />
+        <div className="relative mx-auto max-w-6xl px-4 pb-44 pt-16 text-center sm:px-6 sm:pb-52 sm:pt-24">
+          <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
+            <span>Built for South African businesses</span>
           </div>
 
-          <div className="lg:col-span-6">
-            <HeroMiniInvoice />
+          <h1 className="font-display mx-auto mt-6 max-w-4xl text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[58px]">
+            Professional quotes and SARS-ready invoices,{" "}
+            <span className="text-[#60a5fa]">
+              sent on WhatsApp in 15 seconds.
+            </span>
+          </h1>
+
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            Replace manual Canva layouts and capped invoice tools. Create crisp
+            A4 quotes and 15% VAT tax invoices on your phone, include EFT and
+            PayShap details, and track every payment in one calm workspace.
+          </p>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Suspense fallback={null}>
+              <Show when="signed-out">
+                <SignUpButton mode="modal">
+                  <button
+                    type="button"
+                    className="inline-flex h-12 items-center gap-2 rounded-md bg-[#1a73e8] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                  >
+                    <span>Create Free Account</span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
+                </SignUpButton>
+              </Show>
+              <Show when="signed-in">
+                <Link
+                  href="/app"
+                  className="inline-flex h-12 items-center gap-2 rounded-md bg-[#1a73e8] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                >
+                  <span>Open Free Workspace</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                </Link>
+              </Show>
+            </Suspense>
+
+            <a
+              href="#templates"
+              className="inline-flex h-12 items-center gap-2 rounded-md border border-slate-700 bg-white/5 px-6 text-sm font-semibold text-slate-100 transition-colors hover:bg-white/10"
+            >
+              <span>Explore Templates</span>
+            </a>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400">
+            {[
+              "Free R0 forever",
+              "No credit card required",
+              "Saved invoices stay intact",
+            ].map((point) => (
+              <span key={point} className="inline-flex items-center gap-1.5">
+                <Check
+                  className="h-3.5 w-3.5 text-emerald-400"
+                  strokeWidth={2}
+                />
+                <span>{point}</span>
+              </span>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 3-Point Trust Strip (right below Hero) */}
-      <section className="border-y border-slate-800 bg-slate-950 py-5 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 text-xs font-semibold text-slate-200 sm:justify-between sm:px-6 sm:text-sm">
-          <div className="flex items-center gap-2">
-            <CheckCircle size={16} weight="fill" className="text-[#38bdf8]" />
-            <span>Works on any phone — no app download</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle size={16} weight="fill" className="text-[#34d399]" />
-            <span>15% SARS VAT &amp; EFT / PayShap built in</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle size={16} weight="fill" className="text-[#60a5fa]" />
-            <span>Free to start — no card required</span>
-          </div>
+      {/* Rising White Product Frame Straddling the Dark-to-Light Seam */}
+      <div className="relative z-10 mx-auto -mt-36 max-w-6xl px-4 sm:-mt-44 sm:px-6">
+        <HeroTemplateShowcase />
+      </div>
+
+      {/* 3. South African Capability Strip */}
+      <section className="mt-14 border-y border-slate-200 bg-slate-50/70">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 divide-slate-200 px-4 sm:grid-cols-3 sm:px-6 lg:grid-cols-5 lg:divide-x">
+          {CAPABILITIES.map((label) => (
+            <div
+              key={label}
+              className="flex items-center justify-center gap-2 px-3 py-4 text-center text-xs font-semibold text-slate-700"
+            >
+              <CheckCircle2
+                className="h-4 w-4 shrink-0 text-[#1a73e8]"
+                strokeWidth={1.75}
+              />
+              <span>{label}</span>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* 4-Step Customer Journey */}
+      {/* 4. Signature Interactive 4-Template Gallery */}
       <section
-        id="how-it-works"
-        className="scroll-mt-12 md:scroll-mt-20 border-t border-slate-200 bg-white py-16"
+        id="templates"
+        className="scroll-mt-16 bg-white py-20 sm:py-24"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-            How It Works
-          </p>
-          <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-            4 simple steps from client enquiry to paid EFT.
-          </h2>
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1a73e8]">
+              A4 Document Templates
+            </p>
+            <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              Brand-grade A4 templates built to replace manual Canva layouts.
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+              Pick a layout, apply your brand accent, and preview Quote, Deposit
+              Invoice, and SARS Tax Invoice modes live before writing a single
+              document.
+            </p>
+          </div>
 
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {JOURNEY_STEPS.map((item) => (
+          <div className="mt-12">
+            <TemplateGallery />
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Before vs. After Comparison Grid */}
+      <section
+        id="compare"
+        className="border-t border-slate-200 bg-slate-50 py-20"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-2xl">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1a73e8]">
+              Why Switch
+            </p>
+            <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              One focused workflow instead of juggling three tools.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+            <div className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-6 sm:p-7">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <Minus className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
+                <span>Manual Canva + Capped Tools</span>
+              </div>
+              <ul className="mt-5 space-y-3.5 text-sm text-slate-600">
+                {BEFORE_ITEMS.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <X
+                      className="mt-0.5 h-4 w-4 shrink-0 text-rose-500"
+                      strokeWidth={1.75}
+                    />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex h-full flex-col rounded-lg border border-[#1a73e8] bg-white p-6 ring-1 ring-[#1a73e8]/15 sm:p-7">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1a73e8]">
+                <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
+                <span>RobQTech Billing</span>
+              </div>
+              <ul className="mt-5 space-y-3.5 text-sm font-medium text-slate-800">
+                {AFTER_ITEMS.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#1a73e8]"
+                      strokeWidth={2}
+                    />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Balanced 3x2 Feature Bento Grid */}
+      <section
+        id="features"
+        className="scroll-mt-16 border-t border-slate-200 bg-white py-20 sm:py-24"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-2xl">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1a73e8]">
+              Core Capabilities
+            </p>
+            <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              Built for contractors, electricians, plumbers, solar teams, and
+              service businesses.
+            </h2>
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {BENTO_FEATURES.map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={feat.title}
+                  className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-6 transition-colors hover:border-slate-300"
+                >
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700">
+                    <Icon className="h-5 w-5" strokeWidth={1.75} />
+                  </div>
+                  <h3 className="font-display mt-4 text-base font-bold text-slate-950">
+                    {feat.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+                    {feat.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Deep Obsidian Contrast Band — 3-Step Workflow */}
+      <section
+        id="workflow"
+        className="scroll-mt-16 bg-[#070b14] py-20 text-white sm:py-24"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-2xl">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-400">
+              How It Works
+            </p>
+            <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              From client request to paid invoice in three calm steps.
+            </h2>
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 items-stretch gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800 md:grid-cols-3">
+            {WORKFLOW_STEPS.map((item) => (
               <div
                 key={item.step}
-                className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5"
+                className="flex h-full flex-col bg-[#0c1220] p-7"
               >
-                <span className="font-mono text-xs font-bold text-[#0284c7]">
+                <span className="font-mono text-xs font-semibold tracking-wider text-blue-400">
                   {item.step}
                 </span>
-                <h3 className="mt-2 text-sm font-bold text-slate-900">
+                <h3 className="font-display mt-4 text-lg font-bold text-white">
                   {item.title}
                 </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                <p className="mt-2 text-sm leading-relaxed text-slate-400">
                   {item.desc}
                 </p>
               </div>
@@ -370,378 +492,232 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Dedicated Quotations Showcase (desktop) */}
-      <section
-        id="quotations"
-        className="hidden md:block scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
-      >
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
-          <div className="max-w-2xl">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-              Quotations &amp; Estimates
-            </p>
-            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Send a quote on site. Turn it into an invoice in 1 click.
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-600">
-              Pick your trade below to see how South African electricians, solar
-              installers, plumbers, contractors, and freelancers send quotes
-              and flip approved jobs straight into invoices.
-            </p>
-          </div>
-
-          <QuotationsShowcase />
-        </div>
-      </section>
-
-      {/* Invoicing, Collections & Financial Reports Showcase */}
-      <section
-        id="invoicing"
-        className="scroll-mt-12 md:scroll-mt-20 border-t border-slate-200 bg-white py-16"
-      >
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="grid items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5 space-y-4">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#065f46]">
-                Payment Tracking
-              </p>
-              <h2 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                See who paid and who still owes you.
-              </h2>
-              <p className="text-sm leading-relaxed text-slate-600">
-                Every quote and invoice is saved in your Dashboard. See what is
-                Paid, Pending, or Overdue at a glance—and let automatic emails
-                follow up on late payments.
-              </p>
-              <ul className="space-y-2.5 text-xs font-medium text-slate-700 pt-1">
-                <li className="flex items-center gap-2">
-                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
-                  <span>
-                    SA EFT &amp; PayShap details auto-filled on every document
-                  </span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
-                  <span>
-                    Automated daily overdue detection &amp; polite follow-up
-                    emails
-                  </span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#065f46]" />
-                  <span>
-                    Shareable hosted invoice links with Pay Now
-                  </span>
-                </li>
-              </ul>
-              <div className="pt-2">
-                <Link
-                  href="/app"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284c7] hover:underline"
-                >
-                  <span>Open the Invoice &amp; Quote Editor</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <DashboardShowcase />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Who It's For + Core Features */}
-      <section
-        id="features"
-        className="scroll-mt-12 md:scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
-      >
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-14">
-          {/* Industries */}
-          <div>
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-              Who It&apos;s For
-            </p>
-            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Built for busy South African businesses.
-            </h2>
-
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              {INDUSTRIES.map((ind) => {
-                const Icon = ind.icon;
-                return (
-                  <div
-                    key={ind.title}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                      <Icon size={20} weight="duotone" />
-                    </div>
-                    <h3 className="mt-3 text-sm font-bold text-slate-900">
-                      {ind.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                      {ind.desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 6 Core Capabilities */}
-          <div>
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#065f46]">
-              Platform Capabilities
-            </p>
-            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Less admin. Faster collections.
-            </h2>
-
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <div
-                    key={f.title}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-[#0284c7]">
-                      <Icon size={20} weight="duotone" />
-                    </div>
-                    <h3 className="mt-3 text-sm font-bold text-slate-900">
-                      {f.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                      {f.desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing */}
+      {/* 8. Simple Transparent ZAR Pricing (3 Live Tiers Matching PayFast) */}
       <section
         id="pricing"
-        className="scroll-mt-12 md:scroll-mt-20 border-t border-slate-200 bg-white py-16"
+        className="scroll-mt-16 border-t border-slate-200 bg-white py-20 sm:py-24"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div className="max-w-xl">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
-                Simple ZAR Pricing
-              </p>
-              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                Start free. Upgrade only when it pays for itself.
-              </h2>
-            </div>
-            <span className="text-xs font-semibold text-[#0284c7] md:hidden">
-              Swipe plans &rarr;
-            </span>
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1a73e8]">
+              Simple ZAR Pricing
+            </p>
+            <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              Start free. Upgrade only when it pays for itself.
+            </h2>
+            <p className="mt-3 text-sm text-slate-600">
+              Cancel anytime. Your saved clients, invoices, quotes, and PDFs
+              stay intact even after a trial ends.
+            </p>
           </div>
 
-          <div className="mt-6 flex gap-4 overflow-x-auto snap-x snap-mandatory pt-4 pb-3 -mx-4 px-4 md:mt-10 md:mx-0 md:px-0 md:pt-0 md:pb-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible">
+          <div className="mt-12 grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
             {/* Free */}
-            <div className="w-[84%] sm:w-[70%] shrink-0 snap-center md:w-auto flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-6">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                    <FileText size={19} weight="duotone" />
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700">
+                    <FileText className="h-4 w-4" strokeWidth={1.75} />
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">Free</h3>
+                  <h3 className="font-display text-base font-bold text-slate-950">
+                    Free
+                  </h3>
                 </div>
-                <p className="mt-3 font-mono text-3xl font-extrabold text-slate-900">
+                <p className="font-display mt-5 text-3xl font-bold tabular-nums text-slate-950">
                   R0
+                  <span className="ml-1.5 text-xs font-medium text-slate-500">
+                    / forever
+                  </span>
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  For solo freelancers &amp; trades getting started
+                <p className="mt-1.5 text-xs text-slate-500">
+                  For solo trades and freelancers getting started
                 </p>
-                <ul className="mt-5 space-y-2.5 text-xs text-slate-600">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
-                    <span>Unlimited A4 PDF &amp; WhatsApp exports</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
-                    <span>Quotations, Invoices &amp; 15% SARS VAT</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
-                    <span>Business Profile &amp; EFT/PayShap sync</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-slate-400" />
-                    <span>Up to 5 cloud-saved documents</span>
-                  </li>
+                <ul className="mt-6 space-y-2.5 text-xs text-slate-600">
+                  {[
+                    "Unlimited A4 PDF & WhatsApp exports",
+                    "Quotations, Invoices & 15% SARS VAT",
+                    "Business Profile & EFT/PayShap sync",
+                    "Up to 5 cloud-saved documents",
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2">
+                      <Check
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
+                        strokeWidth={2}
+                      />
+                      <span>{line}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
               <Link
                 href="/app"
-                className="mt-6 inline-flex w-full items-center justify-center rounded-xl border border-slate-300 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                className="mt-auto pt-6 inline-flex w-full"
               >
-                Start Free
+                <span className="inline-flex h-10 w-full items-center justify-center rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50">
+                  Start Free
+                </span>
               </Link>
             </div>
 
             {/* Standard */}
-            <div className="w-[84%] sm:w-[70%] shrink-0 snap-center md:w-auto flex flex-col justify-between rounded-2xl border-2 border-[#0284c7] bg-sky-50/25 p-6">
+            <div className="flex h-full flex-col rounded-lg border-2 border-[#1a73e8] bg-white p-6">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-[#0284c7]">
-                    <ShieldCheck size={19} weight="duotone" />
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-blue-50 text-[#1a73e8]">
+                    <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">Standard</h3>
+                  <h3 className="font-display text-base font-bold text-slate-950">
+                    Standard
+                  </h3>
                 </div>
-                <p className="mt-3 font-mono text-3xl font-extrabold text-[#0369a1]">
+                <p className="font-display mt-5 text-3xl font-bold tabular-nums text-slate-950">
                   R29.99
-                  <span className="text-xs font-medium text-slate-500">/mo</span>
+                  <span className="ml-1 text-xs font-medium text-slate-500">
+                    / mo
+                  </span>
                 </p>
-                <p className="mt-1 text-xs text-slate-600">
-                  White-label PDFs, quotes &amp; client directory
+                <p className="mt-1.5 text-xs text-slate-500">
+                  White-label PDFs, quotes, and client directory
                 </p>
-                <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-800">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
-                    <span>Unlimited cloud-saved quotes &amp; invoices</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
-                    <span>Client Directory &amp; Intake Links</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
-                    <span>1-Click Quote to Invoice conversion</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#0284c7]" />
-                    <span>Remove RobQTech branding footer</span>
-                  </li>
+                <ul className="mt-6 space-y-2.5 text-xs font-medium text-slate-700">
+                  {[
+                    "Unlimited cloud-saved quotes & invoices",
+                    "Client Directory & Intake Links",
+                    "1-Click Quote to Invoice conversion",
+                    "Remove RobQTech branding footer",
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2">
+                      <Check
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1a73e8]"
+                        strokeWidth={2}
+                      />
+                      <span>{line}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
-              <Suspense fallback={null}>
-                <Show when="signed-out">
-                  <SignUpButton
-                    mode="modal"
-                    forceRedirectUrl="/dashboard/account?plan=STANDARD"
-                  >
-                    <button
-                      type="button"
-                      className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#0284c7] py-2.5 text-xs font-bold text-white hover:bg-[#0369a1]"
+              <div className="mt-auto pt-6">
+                <Suspense fallback={null}>
+                  <Show when="signed-out">
+                    <SignUpButton
+                      mode="modal"
+                      forceRedirectUrl="/dashboard/account?plan=STANDARD"
+                    >
+                      <button
+                        type="button"
+                        className="inline-flex h-10 w-full items-center justify-center rounded-md bg-[#1a73e8] text-xs font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                      >
+                        Choose Standard — R29.99/mo
+                      </button>
+                    </SignUpButton>
+                  </Show>
+                  <Show when="signed-in">
+                    <Link
+                      href="/dashboard/account?plan=STANDARD"
+                      className="inline-flex h-10 w-full items-center justify-center rounded-md bg-[#1a73e8] text-xs font-semibold text-white transition-colors hover:bg-[#1557b0]"
                     >
                       Choose Standard — R29.99/mo
-                    </button>
-                  </SignUpButton>
-                </Show>
-                <Show when="signed-in">
-                  <Link
-                    href="/dashboard/account?plan=STANDARD"
-                    className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#0284c7] py-2.5 text-xs font-bold text-white hover:bg-[#0369a1]"
-                  >
-                    Choose Standard — R29.99/mo
-                  </Link>
-                </Show>
-              </Suspense>
+                    </Link>
+                  </Show>
+                </Suspense>
+              </div>
             </div>
 
-            {/* Pro (Google-inspired Obsidian + Royal Blue #1a73e8) */}
-            <div className="w-[84%] sm:w-[70%] shrink-0 snap-center md:w-auto relative flex flex-col justify-between rounded-2xl border-2 border-[#1a73e8] bg-[#0b1120] p-6 text-white shadow-[0_20px_50px_-15px_rgba(26,115,232,0.28)]">
-              <span className="absolute -top-3 right-5 rounded-full bg-[#1a73e8] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
+            {/* Pro */}
+            <div className="relative flex h-full flex-col rounded-lg border border-slate-800 bg-[#070b14] p-6 text-white">
+              <span className="absolute -top-2.5 right-5 rounded-full bg-[#1a73e8] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
                 7-Day Free Trial
               </span>
               <div>
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a73e8]/20 text-[#60a5fa]">
-                    <CrownSimple size={19} weight="duotone" />
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-blue-500/15 text-blue-400">
+                    <Crown className="h-4 w-4" strokeWidth={1.75} />
                   </div>
-                  <h3 className="text-base font-bold text-white">Pro</h3>
+                  <h3 className="font-display text-base font-bold text-white">
+                    Pro
+                  </h3>
                 </div>
-                <p className="mt-3 font-mono text-3xl font-extrabold text-white">
+                <p className="font-display mt-5 text-3xl font-bold tabular-nums text-white">
                   R89.99
-                  <span className="text-xs font-medium text-slate-400">/mo</span>
+                  <span className="ml-1 text-xs font-medium text-slate-400">
+                    / mo
+                  </span>
                 </p>
-                <p className="mt-1 text-xs text-slate-300">
-                  Full automation &amp; receivables tracking
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Full automation and receivables tracking
                 </p>
-                <ul className="mt-5 space-y-2.5 text-xs font-medium text-slate-200">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
-                    <span>Everything in Standard</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
-                    <span>Automated email delivery &amp; hosted payment links</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
-                    <span>Daily automated overdue follow-up emails</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
-                    <span>Embedded Pay Now links &amp; Custom Domain</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle size={16} weight="fill" className="shrink-0 text-[#60a5fa]" />
-                    <span>External Platform REST API Keys</span>
-                  </li>
+                <ul className="mt-6 space-y-2.5 text-xs text-slate-200">
+                  {[
+                    "Everything in Standard",
+                    "Automated email delivery & hosted links",
+                    "Daily automated overdue follow-up emails",
+                    "Embedded Pay Now links & custom domain",
+                    "External platform REST API keys",
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2">
+                      <Check
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-400"
+                        strokeWidth={2}
+                      />
+                      <span>{line}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
-              <Suspense fallback={null}>
-                <Show when="signed-out">
-                  <SignUpButton
-                    mode="modal"
-                    forceRedirectUrl="/dashboard/account?plan=PRO"
-                  >
-                    <button
-                      type="button"
-                      className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#1a73e8] py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1557b0]"
+              <div className="mt-auto pt-6">
+                <Suspense fallback={null}>
+                  <Show when="signed-out">
+                    <SignUpButton
+                      mode="modal"
+                      forceRedirectUrl="/dashboard/account?plan=PRO"
                     >
-                      Start 7-Day Free Pro Trial
-                    </button>
-                  </SignUpButton>
-                </Show>
-                <Show when="signed-in">
-                  <Link
-                    href="/dashboard/account?plan=PRO"
-                    className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#1a73e8] py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1557b0]"
-                  >
-                    Upgrade / Manage Pro in Account
-                  </Link>
-                </Show>
-              </Suspense>
+                      <button
+                        type="button"
+                        className="inline-flex h-10 w-full items-center justify-center rounded-md bg-[#1a73e8] text-xs font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                      >
+                        Start 7-Day Free Pro Trial
+                      </button>
+                    </SignUpButton>
+                  </Show>
+                  <Show when="signed-in">
+                    <Link
+                      href="/dashboard/account?plan=PRO"
+                      className="inline-flex h-10 w-full items-center justify-center rounded-md bg-[#1a73e8] text-xs font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                    >
+                      Upgrade / Manage Pro
+                    </Link>
+                  </Show>
+                </Suspense>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* FAQ Section */}
+      {/* 9. FAQ Accordion */}
       <section
         id="faq"
-        className="scroll-mt-12 md:scroll-mt-20 border-t border-slate-200 bg-[#fafbfc] py-16"
+        className="scroll-mt-16 border-t border-slate-200 bg-slate-50 py-20"
       >
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0284c7]">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1a73e8]">
             Questions &amp; Answers
           </p>
-          <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-slate-950">
             Everything you need to know before starting.
           </h2>
 
-          <div className="mt-8 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+          <div className="mt-8 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {FAQS.map((item) => (
               <details key={item.q} className="group p-5 sm:p-6">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-slate-900 [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
                   <span>{item.q}</span>
-                  <CaretDown
-                    size={16}
-                    weight="bold"
-                    className="shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180"
+                  <ChevronDown
+                    className="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180"
+                    strokeWidth={1.75}
                   />
                 </summary>
-                <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
+                <p className="mt-3 text-xs leading-relaxed text-slate-600 sm:text-[13px]">
                   {item.a}
                 </p>
               </details>
@@ -750,32 +726,80 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200 bg-slate-50 py-8">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:px-6">
-          <span>
-            &copy; 2026 RobQTech Billing &bull; Built by{" "}
-            <a
-              href="https://robqtech.co.za"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-slate-700 hover:underline"
+      {/* 10. Obsidian Closing CTA Band */}
+      <section className="bg-[#070b14] py-20 text-white">
+        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
+          <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            Send your next quote on WhatsApp in 15 seconds.
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
+            Start on the Free R0 plan with zero card required. Upgrade via
+            PayFast only when you want white-label branding and automation.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Suspense fallback={null}>
+              <Show when="signed-out">
+                <SignUpButton mode="modal">
+                  <button
+                    type="button"
+                    className="inline-flex h-11 items-center gap-2 rounded-md bg-[#1a73e8] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                  >
+                    <span>Create Free Account</span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
+                </SignUpButton>
+              </Show>
+              <Show when="signed-in">
+                <Link
+                  href="/app"
+                  className="inline-flex h-11 items-center gap-2 rounded-md bg-[#1a73e8] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#1557b0]"
+                >
+                  <span>Open Free Workspace</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                </Link>
+              </Show>
+            </Suspense>
+
+            <Link
+              href="/app"
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-slate-700 bg-white/5 px-6 text-sm font-semibold text-slate-100 transition-colors hover:bg-white/10"
             >
-              RobQTech Solutions
-            </a>
-          </span>
-          <div className="flex items-center gap-4">
-            <Link href="/app" className="hover:text-slate-900">
+              <MessageCircle className="h-4 w-4" strokeWidth={1.75} />
+              <span>Open Free Invoice Tool</span>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-slate-200 bg-white py-10">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="space-y-1">
+            <p className="font-semibold text-slate-900">
+              RobQTech Billing &middot; Built by{" "}
+              <a
+                href="https://robqtech.co.za"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-slate-300 underline-offset-2 hover:text-slate-950"
+              >
+                RobQTech Solutions
+              </a>
+            </p>
+            <p>Support: +27 79 174 0427 &middot; South Africa</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-5 font-medium text-slate-600">
+            <Link href="/app" className="hover:text-slate-950">
               Invoice &amp; Quote Tool
             </Link>
-            <Link href="/dashboard" className="hover:text-slate-900">
+            <Link href="/dashboard" className="hover:text-slate-950">
               Dashboard
             </Link>
             <a
               href="https://robqtech.co.za/ticket"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-slate-900"
+              className="hover:text-slate-950"
             >
               Help &amp; Support
             </a>
