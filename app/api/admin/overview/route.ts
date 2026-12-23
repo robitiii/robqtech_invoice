@@ -490,7 +490,7 @@ export async function POST(req: NextRequest) {
                 <div style="padding:24px;">
                   <h1 style="margin:0 0 12px;font-size:20px;color:#065f46;">Payment Verified — ${plan} Activated!</h1>
                   <p style="margin:0 0 12px;font-size:14px;color:#334155;">
-                    Thank you! Your PayShap / Instant EFT payment (${referenceCode}) has been confirmed and your <strong>${plan}</strong> plan is now active until <strong>${validUntilFormatted}</strong>.
+                    Thank you! Your PayFast subscription payment (${referenceCode}) has been confirmed and your <strong>${plan}</strong> plan is now active until <strong>${validUntilFormatted}</strong>.
                   </p>
                   <a href="${req.nextUrl.origin}/dashboard" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;">
                     Open Dashboard
@@ -509,7 +509,7 @@ export async function POST(req: NextRequest) {
   // Reject action
   const rejectionNote =
     reason ||
-    "We could not match your PayShap / Instant EFT deposit in our FNB statement yet.";
+    "We could not verify your subscription payment confirmation yet.";
 
   await sql`
     UPDATE eft_upgrade_requests
@@ -522,7 +522,7 @@ export async function POST(req: NextRequest) {
     VALUES (
       ${crypto.randomUUID()},
       ${uid},
-      'PayShap Payment Not Verified',
+      'Subscription Payment Not Verified',
       ${`Ref ${referenceCode}: ${rejectionNote} Please WhatsApp or call +27 79 174 0427 with your proof of payment.`}
     )
   `.catch(() => {});
@@ -537,7 +537,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         from: fromEmail,
         to: [email],
-        subject: `Action Needed: PayShap Reference ${referenceCode}`,
+        subject: `Action Needed: Payment Reference ${referenceCode}`,
         html: `
           <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
@@ -545,7 +545,7 @@ export async function POST(req: NextRequest) {
               <div style="padding:24px;">
                 <h1 style="margin:0 0 12px;font-size:20px;color:#991b1b;">Payment Could Not Be Verified</h1>
                 <p style="margin:0 0 12px;font-size:14px;color:#334155;">
-                  Regarding your PayShap / Instant EFT submission for reference <strong>${referenceCode}</strong>:
+                  Regarding your subscription payment submission for reference <strong>${referenceCode}</strong>:
                 </p>
                 <div style="margin:12px 0;padding:12px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:13px;color:#991b1b;">
                   <strong>Admin Note:</strong> ${rejectionNote}

@@ -711,7 +711,7 @@ export default function WorkspacePage() {
                   href="/dashboard/account"
                   className="rounded-lg bg-[#065f46] px-3 py-1 font-bold text-white hover:bg-[#047857]"
                 >
-                  Upgrade via PayShap
+                  Upgrade via PayFast
                 </Link>
                 <button
                   type="button"
@@ -1019,7 +1019,7 @@ export default function WorkspacePage() {
                     Pay Now links, and API keys are paused.
                   </li>
                   <li>
-                    Upgrade anytime via PayShap (Standard R29.99/mo or Pro
+                    Upgrade anytime via PayFast (Standard R29.99/mo or Pro
                     R89.99/mo).
                   </li>
                 </ul>
@@ -1039,7 +1039,7 @@ export default function WorkspacePage() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#047857]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Upgrade via PayShap</span>
+                  <span>Upgrade via PayFast</span>
                 </Link>
               </div>
             </div>

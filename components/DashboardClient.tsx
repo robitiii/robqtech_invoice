@@ -3938,7 +3938,7 @@ export function DashboardClient({
                             Admin Overview
                           </h1>
                           <p className="text-xs text-slate-500">
-                            Verify PayShap / Instant EFT upgrades and monitor
+                            Verify PayFast confirmations and monitor
                             all user plans.
                           </p>
                         </div>
@@ -4644,7 +4644,7 @@ export function DashboardClient({
                     Pay Now links, and API keys are paused.
                   </li>
                   <li>
-                    Upgrade anytime via PayShap (Standard R29.99/mo or Pro
+                    Upgrade anytime via PayFast (Standard R29.99/mo or Pro
                     R89.99/mo).
                   </li>
                 </ul>
@@ -4667,7 +4667,7 @@ export function DashboardClient({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#065f46] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#047857]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Upgrade via PayShap</span>
+                  <span>Upgrade via PayFast</span>
                 </button>
               </div>
             </div>

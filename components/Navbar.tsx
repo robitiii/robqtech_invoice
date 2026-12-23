@@ -267,7 +267,9 @@ export function Navbar({
               {entitlements?.isTrialing
                 ? `Pro Trial (${entitlements.trialDaysLeft}d)`
                 : plan === "FREE"
-                  ? "7-Day Free Trial"
+                  ? entitlements?.hasUsedTrial
+                    ? "Upgrade Plan"
+                    : "7-Day Free Trial"
                   : plan}
             </span>
           </button>
