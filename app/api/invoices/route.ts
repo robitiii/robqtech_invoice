@@ -10,12 +10,17 @@ import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import { sanitizeHttpsUrl } from "@/lib/security";
 import { Invoice, SavedInvoiceSummary } from "@/types/invoice";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   await connection();
   const { userId } = await auth();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const rawLimit = Number.parseInt(req.nextUrl.searchParams.get("limit") ?? "100", 10);
+  const rawOffset = Number.parseInt(req.nextUrl.searchParams.get("offset") ?? "0", 10);
+  const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : 100;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
 
   await ensureSchema();
   const sql = getSql();
@@ -24,7 +29,8 @@ export async function GET() {
     FROM invoices
     WHERE user_id = ${userId}
     ORDER BY updated_at DESC
-    LIMIT 100
+    LIMIT ${limit}
+    OFFSET ${offset}
   `;
 
   const invoices: SavedInvoiceSummary[] = rows.map((r) => ({
@@ -59,21 +65,23 @@ export async function POST(req: NextRequest) {
 
     await ensureSchema();
     const sql = getSql();
-    const entitlements = await getUserEntitlements(userId);
 
-    // Enforce Standard/Pro guardrails on branding, logo, & pay-now
-    const sanitizedInvoice = applyEntitlementsToInvoice(inv, entitlements);
-
-    const rawId = (sanitizedInvoice.id || "").trim();
+    const rawId = (inv.id || "").trim();
     const hasValidId =
       rawId !== "draft-default" && /^[a-zA-Z0-9_-]{4,64}$/.test(rawId);
     const invoiceId = hasValidId ? rawId : `inv_${crypto.randomUUID()}`;
 
-    const existing = hasValidId
-      ? await sql`
-          SELECT id FROM invoices WHERE id = ${invoiceId} AND user_id = ${userId} LIMIT 1
-        `
-      : [];
+    const [entitlements, existing] = await Promise.all([
+      getUserEntitlements(userId),
+      hasValidId
+        ? sql`
+            SELECT id FROM invoices WHERE id = ${invoiceId} AND user_id = ${userId} LIMIT 1
+          `
+        : Promise.resolve([]),
+    ]);
+
+    // Enforce Standard/Pro guardrails on branding, logo, & pay-now
+    const sanitizedInvoice = applyEntitlementsToInvoice(inv, entitlements);
 
     // Enforce Free tier 5-invoice cloud save limit on NEW invoices
     if (

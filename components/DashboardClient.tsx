@@ -1,6 +1,7 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Show,
@@ -56,7 +57,10 @@ import {
 } from "lucide-react";
 import { RobQTechLogo } from "@/components/RobQTechLogo";
 import { InvoicePreview } from "@/components/InvoicePreview";
-import { ProModal } from "@/components/ProModal";
+const ProModal = dynamic(
+  () => import("@/components/ProModal").then((m) => m.ProModal),
+  { ssr: false }
+);
 import { formatCurrency, formatDisplayDate } from "@/lib/invoice-utils";
 import {
   buildPdfFilename,
@@ -70,12 +74,16 @@ import {
 import {
   AppNotification,
   BusinessProfile,
-  CurrencyCode,
   DocumentStatus,
   Invoice,
   ProFeatureKey,
   UserEntitlements,
 } from "@/types/invoice";
+import {
+  DashboardBootstrapData,
+  DashboardClientRow,
+  DashboardInvoice,
+} from "@/types/dashboard";
 
 import {
   NavSection,
@@ -125,37 +133,6 @@ interface AdminOverviewData {
   }[];
 }
 
-interface DashboardInvoice {
-  id: string;
-  documentNumber: string;
-  documentType: string;
-  status: DocumentStatus;
-  clientName: string;
-  clientEmail: string;
-  currency: CurrencyCode;
-  total: number;
-  dueDate: string | null;
-  reminderCount: number;
-  autoRemind: boolean;
-  hostedUrl: string;
-  sentAt?: string | null;
-  paidAt?: string | null;
-  updatedAt?: string;
-  approvedAt?: string | null;
-  approvedBy?: string | null;
-  convertedInvoiceId?: string | null;
-}
-
-interface DashboardClient {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  address: string;
-  vatNumber: string;
-  totals: { pending: number; overdue: number; paid: number };
-}
-
 interface ExpenseRow {
   id: string;
   title: string;
@@ -182,8 +159,10 @@ const STATUS_BADGE: Record<DocumentStatus, string> = {
 
 export function DashboardClient({
   initialSection = "dashboard",
+  initialData = null,
 }: {
   initialSection?: NavSection;
+  initialData?: DashboardBootstrapData | null;
 }) {
   const { isSignedIn, isLoaded, user } = useUser();
 
@@ -191,20 +170,29 @@ export function DashboardClient({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
 
-  const [invoices, setInvoices] = useState<DashboardInvoice[]>([]);
-  const [clients, setClients] = useState<DashboardClient[]>([]);
+  const [invoices, setInvoices] = useState<DashboardInvoice[]>(
+    () => initialData?.invoices ?? []
+  );
+  const [clients, setClients] = useState<DashboardClientRow[]>(
+    () => initialData?.clients ?? []
+  );
   const expenses = EMPTY_EXPENSES;
-  const [profile, setProfile] = useState<BusinessProfile | null>(null);
+  const [profile, setProfile] = useState<BusinessProfile | null>(
+    () => initialData?.profile ?? null
+  );
   const [entitlements, setEntitlements] = useState<UserEntitlements | null>(
-    null
+    () => initialData?.entitlements ?? null
   );
   const [keys, setKeys] = useState<ApiKeyRow[]>([]);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>(
+    () => initialData?.notifications ?? []
+  );
   const [notifOpen, setNotifOpen] = useState(false);
 
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const hydratedFromServerRef = useRef(Boolean(initialData));
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialData);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [proModalFeature, setProModalFeature] =
     useState<ProFeatureKey | null>(null);
@@ -349,7 +337,7 @@ export function DashboardClient({
         setInvoices(d.invoices ?? []);
       }
       if (cliRes.ok) {
-        const c = (await cliRes.json()) as { clients: DashboardClient[] };
+        const c = (await cliRes.json()) as { clients: DashboardClientRow[] };
         setClients(c.clients ?? []);
       }
       if (entRes.ok) {
@@ -382,12 +370,27 @@ export function DashboardClient({
   }, []);
 
   useEffect(() => {
-    if (isLoaded && isSignedIn) {
-      loadData();
-    } else if (isLoaded) {
+    if (!isLoaded) return;
+    if (!isSignedIn) {
       setLoading(false);
+      return;
     }
-  }, [isLoaded, isSignedIn, loadData]);
+    if (hydratedFromServerRef.current) {
+      hydratedFromServerRef.current = false;
+      if (entitlements?.isAdmin) {
+        setAdminLoading(true);
+        fetch("/api/admin/overview")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: AdminOverviewData | null) => {
+            if (d) setAdminData(d);
+          })
+          .catch(() => {})
+          .finally(() => setAdminLoading(false));
+      }
+      return;
+    }
+    loadData();
+  }, [isLoaded, isSignedIn, loadData, entitlements?.isAdmin]);
 
   // Lazy-load API keys only when a Pro user visits the Developer section
   useEffect(() => {
@@ -561,8 +564,16 @@ export function DashboardClient({
   }
 
   async function handleMarkNotificationsRead() {
+    const previous = notifications;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    await fetch("/api/notifications", { method: "PATCH" }).catch(() => {});
+    try {
+      const res = await fetch("/api/notifications", { method: "PATCH" });
+      if (!res.ok) {
+        setNotifications(previous);
+      }
+    } catch {
+      setNotifications(previous);
+    }
   }
 
   async function handleToggleAutoConvertQuotes(next: boolean) {
@@ -4199,20 +4210,22 @@ export function DashboardClient({
         </main>
       </div>
 
-      <ProModal
-        isOpen={proModalFeature !== null}
-        featureKey={proModalFeature}
-        currentPlan={entitlements?.plan ?? "FREE"}
-        hasUsedTrial={entitlements?.hasUsedTrial ?? false}
-        isTrialing={entitlements?.isTrialing ?? false}
-        trialDaysLeft={entitlements?.trialDaysLeft ?? 0}
-        onTrialStarted={(nextEnt) => {
-          setEntitlements(nextEnt);
-          setProModalFeature(null);
-          showToast("Your 7-day Pro free trial is active!");
-        }}
-        onClose={() => setProModalFeature(null)}
-      />
+      {proModalFeature !== null && (
+        <ProModal
+          isOpen={true}
+          featureKey={proModalFeature}
+          currentPlan={entitlements?.plan ?? "FREE"}
+          hasUsedTrial={entitlements?.hasUsedTrial ?? false}
+          isTrialing={entitlements?.isTrialing ?? false}
+          trialDaysLeft={entitlements?.trialDaysLeft ?? 0}
+          onTrialStarted={(nextEnt) => {
+            setEntitlements(nextEnt);
+            setProModalFeature(null);
+            showToast("Your 7-day Pro free trial is active!");
+          }}
+          onClose={() => setProModalFeature(null)}
+        />
+      )}
 
       {showCancelConfirm && (
         <div

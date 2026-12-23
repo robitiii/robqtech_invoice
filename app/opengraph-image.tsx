@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { ImageResponse } from "next/og";
 
 export const size = {
@@ -9,12 +7,11 @@ export const size = {
 
 export const contentType = "image/png";
 
+/**
+ * Pure JSX/SVG OpenGraph card with zero runtime filesystem reads so it runs
+ * cleanly on both Vercel and Cloudflare Workers.
+ */
 export default function OpenGraphImage() {
-  const logoBuffer = fs.readFileSync(
-    path.join(process.cwd(), "public", "robqtech-logo.jpg")
-  );
-  const logoDataUri = `data:image/jpeg;base64,${logoBuffer.toString("base64")}`;
-
   return new ImageResponse(
     (
       <div
@@ -36,22 +33,18 @@ export default function OpenGraphImage() {
               width: "68px",
               height: "68px",
               borderRadius: "16px",
-              backgroundColor: "#ffffff",
+              backgroundColor: "#0284c7",
+              border: "2px solid #38bdf8",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              padding: "6px",
-              overflow: "hidden",
+              color: "#ffffff",
+              fontSize: "28px",
+              fontWeight: 800,
+              letterSpacing: "-0.04em",
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={logoDataUri}
-              alt="RobQTech Billing"
-              width={56}
-              height={56}
-              style={{ objectFit: "contain" }}
-            />
+            RQ
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <span style={{ fontSize: "28px", fontWeight: 800, color: "#ffffff" }}>

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import {
   calculateInvoiceTotals,
   formatCurrency,
@@ -41,15 +41,18 @@ const STATUS_STYLES: Record<
   },
 };
 
-export function InvoicePreview({
+function InvoicePreviewInner({
   invoice: rawInvoice,
   entitlements,
 }: InvoicePreviewProps) {
-  const invoice =
-    entitlements !== undefined
-      ? applyEntitlementsToInvoice(rawInvoice, entitlements)
-      : rawInvoice;
-  const totals = calculateInvoiceTotals(invoice);
+  const invoice = useMemo(
+    () =>
+      entitlements !== undefined
+        ? applyEntitlementsToInvoice(rawInvoice, entitlements)
+        : rawInvoice,
+    [rawInvoice, entitlements]
+  );
+  const totals = useMemo(() => calculateInvoiceTotals(invoice), [invoice]);
   const heading = getDocumentHeading(invoice.documentType, invoice.vatRegistered);
   const statusStyle = STATUS_STYLES[invoice.status];
   const accent = invoice.accentColor || "#065f46";
@@ -425,3 +428,5 @@ export function InvoicePreview({
     </div>
   );
 }
+
+export const InvoicePreview = React.memo(InvoicePreviewInner);

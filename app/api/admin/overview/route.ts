@@ -67,7 +67,7 @@ export async function GET() {
   await ensureSchema();
   const sql = getSql();
 
-  const [userRows, clerkUsers] = await Promise.all([
+  const [userRows, clerkUsers, requestRows] = await Promise.all([
     sql`
       WITH all_users AS (
         SELECT user_id FROM subscriptions
@@ -100,6 +100,12 @@ export async function GET() {
       LEFT JOIN inv_counts ic ON ic.user_id = u.user_id
     `,
     fetchAllClerkUsers(),
+    sql`
+      SELECT id, user_id, user_email, plan, amount_zar, reference_code, bank_proof_ref, status, rejection_reason, created_at, reviewed_at
+      FROM eft_upgrade_requests
+      ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
+      LIMIT 100
+    `,
   ]);
 
   const nowMs = Date.now();
@@ -218,13 +224,6 @@ export async function GET() {
     );
     return bMax - aMax;
   });
-
-  const requestRows = await sql`
-    SELECT id, user_id, user_email, plan, amount_zar, reference_code, bank_proof_ref, status, rejection_reason, created_at, reviewed_at
-    FROM eft_upgrade_requests
-    ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
-    LIMIT 100
-  `;
 
   const requests = requestRows.map((r) => ({
     id: String(r.id),

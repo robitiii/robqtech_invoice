@@ -13,56 +13,48 @@ export async function GET(req: NextRequest) {
   const sql = getSql();
 
   const clientRows = await sql`
-    SELECT id, name, email, phone, address, vat_number, created_at
-    FROM clients
-    WHERE user_id = ${userId}
-    ORDER BY name ASC
+    SELECT
+      c.id,
+      c.name,
+      c.email,
+      c.phone,
+      c.address,
+      c.vat_number,
+      c.created_at,
+      COALESCE(agg.pending_cents, 0) AS pending_cents,
+      COALESCE(agg.overdue_cents, 0) AS overdue_cents,
+      COALESCE(agg.paid_cents, 0) AS paid_cents
+    FROM clients c
+    LEFT JOIN (
+      SELECT
+        LOWER(TRIM(client_name)) AS client_key,
+        SUM(CASE WHEN status = 'SENT' THEN total_cents ELSE 0 END) AS pending_cents,
+        SUM(CASE WHEN status = 'OVERDUE' THEN total_cents ELSE 0 END) AS overdue_cents,
+        SUM(CASE WHEN status = 'PAID' THEN total_cents ELSE 0 END) AS paid_cents
+      FROM invoices
+      WHERE user_id = ${userId}
+        AND document_type <> 'QUOTE'
+        AND TRIM(client_name) <> ''
+      GROUP BY LOWER(TRIM(client_name))
+    ) agg ON agg.client_key = LOWER(TRIM(c.name))
+    WHERE c.user_id = ${userId}
+    ORDER BY c.name ASC
   `;
 
-  const invoiceRows = await sql`
-    SELECT client_name, client_email, status, total_cents
-    FROM invoices
-    WHERE user_id = ${userId} AND document_type <> 'QUOTE'
-  `;
-
-  const summaryByClient = new Map<
-    string,
-    { pending: number; overdue: number; paid: number }
-  >();
-
-  for (const inv of invoiceRows) {
-    const key = String(inv.client_name ?? "").trim().toLowerCase();
-    if (!key) continue;
-    const entry = summaryByClient.get(key) ?? {
-      pending: 0,
-      overdue: 0,
-      paid: 0,
-    };
-    const amount = Number(inv.total_cents ?? 0) / 100;
-    if (inv.status === "SENT") entry.pending += amount;
-    else if (inv.status === "OVERDUE") entry.overdue += amount;
-    else if (inv.status === "PAID") entry.paid += amount;
-    summaryByClient.set(key, entry);
-  }
-
-  const clients = clientRows.map((c) => {
-    const key = String(c.name ?? "").trim().toLowerCase();
-    const stats = summaryByClient.get(key) ?? {
-      pending: 0,
-      overdue: 0,
-      paid: 0,
-    };
-    return {
-      id: String(c.id),
-      name: String(c.name),
-      email: String(c.email ?? ""),
-      phone: String(c.phone ?? ""),
-      address: String(c.address ?? ""),
-      vatNumber: String(c.vat_number ?? ""),
-      totals: stats,
-      createdAt: String(c.created_at),
-    };
-  });
+  const clients = clientRows.map((c) => ({
+    id: String(c.id),
+    name: String(c.name),
+    email: String(c.email ?? ""),
+    phone: String(c.phone ?? ""),
+    address: String(c.address ?? ""),
+    vatNumber: String(c.vat_number ?? ""),
+    totals: {
+      pending: Number(c.pending_cents ?? 0) / 100,
+      overdue: Number(c.overdue_cents ?? 0) / 100,
+      paid: Number(c.paid_cents ?? 0) / 100,
+    },
+    createdAt: String(c.created_at),
+  }));
 
   return NextResponse.json({ clients }, { status: 200 });
 }

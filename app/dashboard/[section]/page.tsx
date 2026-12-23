@@ -1,18 +1,14 @@
-import React, { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DashboardClient } from "@/components/DashboardClient";
+import { getDashboardBootstrapData } from "@/lib/dashboard-bootstrap";
 import {
   NavSection,
   VALID_DASHBOARD_SECTIONS,
 } from "@/lib/dashboard-sections";
 
-export function generateStaticParams() {
-  return VALID_DASHBOARD_SECTIONS.filter((s) => s !== "dashboard").map(
-    (section) => ({ section })
-  );
-}
+export const dynamic = "force-dynamic";
 
-async function DashboardSectionContent({
+export default async function DashboardSectionPage({
   params,
 }: {
   params: Promise<{ section: string }>;
@@ -27,17 +23,6 @@ async function DashboardSectionContent({
     notFound();
   }
 
-  return <DashboardClient initialSection={normalized} />;
-}
-
-export default function DashboardSectionPage({
-  params,
-}: {
-  params: Promise<{ section: string }>;
-}) {
-  return (
-    <Suspense fallback={null}>
-      <DashboardSectionContent params={params} />
-    </Suspense>
-  );
+  const initialData = await getDashboardBootstrapData();
+  return <DashboardClient initialSection={normalized} initialData={initialData} />;
 }

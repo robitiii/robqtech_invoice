@@ -145,6 +145,8 @@ export async function ensureSchema(): Promise<void> {
       tx`ALTER TABLE eft_upgrade_requests ADD COLUMN IF NOT EXISTS rejection_reason TEXT`,
       // Composite indexes for scaled reads, dashboard pagination, and daily cron
       tx`CREATE INDEX IF NOT EXISTS idx_invoices_user_updated ON invoices(user_id, updated_at DESC)`,
+      tx`CREATE INDEX IF NOT EXISTS idx_invoices_user_status_updated ON invoices(user_id, status, updated_at DESC)`,
+      tx`CREATE INDEX IF NOT EXISTS idx_invoices_user_client_email ON invoices(user_id, client_email)`,
       tx`CREATE INDEX IF NOT EXISTS idx_invoices_overdue_cron ON invoices(status, document_type, due_date)`,
       tx`CREATE INDEX IF NOT EXISTS idx_subscriptions_plan_status ON subscriptions(plan, status, current_period_end)`,
       tx`CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC)`,

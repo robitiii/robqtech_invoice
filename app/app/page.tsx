@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
@@ -29,7 +29,10 @@ const InvoiceEditor = dynamic(
     ),
   }
 );
-import { ProModal } from "@/components/ProModal";
+const ProModal = dynamic(
+  () => import("@/components/ProModal").then((m) => m.ProModal),
+  { ssr: false }
+);
 import {
   createBlankInvoice,
   createDefaultInvoice,
@@ -92,6 +95,8 @@ export default function WorkspacePage() {
   const [showExpiredModal, setShowExpiredModal] = useState(false);
   const [expiredBannerDismissed, setExpiredBannerDismissed] = useState(false);
 
+  const deferredInvoice = useDeferredValue(invoice);
+  const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profileSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedSenderRef = useRef<string>("");
 
@@ -308,12 +313,23 @@ export default function WorkspacePage() {
     }
   }, [hydrated, userLoaded, refreshEntitlements]);
 
-  // Auto-save local draft whenever invoice changes
+  // Debounced auto-save of local draft so typing stays 60fps
   useEffect(() => {
     if (!hydrated) return;
-    localStorageAdapter.saveDraft(invoice).then(() => {
-      setLastSavedAt(new Date().toISOString());
-    });
+    if (draftSaveTimer.current) {
+      clearTimeout(draftSaveTimer.current);
+    }
+    draftSaveTimer.current = setTimeout(() => {
+      localStorageAdapter.saveDraft(invoice).then(() => {
+        setLastSavedAt(new Date().toISOString());
+      });
+    }, 400);
+
+    return () => {
+      if (draftSaveTimer.current) {
+        clearTimeout(draftSaveTimer.current);
+      }
+    };
   }, [invoice, hydrated]);
 
   // Debounced auto-sync of Business Profile to Postgres for signed-in users
@@ -819,7 +835,7 @@ export default function WorkspacePage() {
                   : "Non-VAT Mode"}
               </span>
             </div>
-            <InvoicePreview invoice={invoice} entitlements={entitlements} />
+            <InvoicePreview invoice={deferredInvoice} entitlements={entitlements} />
           </div>
         </div>
       </main>
@@ -908,20 +924,22 @@ export default function WorkspacePage() {
         </div>
       )}
 
-      <ProModal
-        isOpen={proModalFeature !== null}
-        featureKey={proModalFeature}
-        currentPlan={entitlements?.plan ?? "FREE"}
-        hasUsedTrial={entitlements?.hasUsedTrial ?? false}
-        isTrialing={entitlements?.isTrialing ?? false}
-        trialDaysLeft={entitlements?.trialDaysLeft ?? 0}
-        onTrialStarted={(nextEnt) => {
-          setEntitlements(nextEnt);
-          setProModalFeature(null);
-          showToast("Your 7-day Pro free trial is active!");
-        }}
-        onClose={() => setProModalFeature(null)}
-      />
+      {proModalFeature !== null && (
+        <ProModal
+          isOpen={true}
+          featureKey={proModalFeature}
+          currentPlan={entitlements?.plan ?? "FREE"}
+          hasUsedTrial={entitlements?.hasUsedTrial ?? false}
+          isTrialing={entitlements?.isTrialing ?? false}
+          trialDaysLeft={entitlements?.trialDaysLeft ?? 0}
+          onTrialStarted={(nextEnt) => {
+            setEntitlements(nextEnt);
+            setProModalFeature(null);
+            showToast("Your 7-day Pro free trial is active!");
+          }}
+          onClose={() => setProModalFeature(null)}
+        />
+      )}
       {showExpiredModal &&
         entitlements?.subscriptionStatus === "expired" && (
           <div
