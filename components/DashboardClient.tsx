@@ -28,7 +28,6 @@ import {
   ExternalLink,
   FileSpreadsheet,
   FileText,
-  FolderOpen,
   HelpCircle,
   Home,
   ImagePlus,
@@ -39,24 +38,24 @@ import {
   LogOut,
   Menu,
   MessageCircle,
-  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
-  Receipt,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
-  Sun,
   Trash2,
   UserCheck,
   Users,
-  Wallet,
   X,
   Zap,
 } from "lucide-react";
 import { RobQTechLogo } from "@/components/RobQTechLogo";
 import { InvoicePreview } from "@/components/InvoicePreview";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { DataTable, StatusPill } from "@/components/ui/DataTable";
 const ProModal = dynamic(
   () => import("@/components/ProModal").then((m) => m.ProModal),
   { ssr: false }
@@ -204,7 +203,13 @@ export function DashboardClient({
   const [newKeyName, setNewKeyName] = useState("");
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<
+    "ALL" | "DRAFT" | "SENT" | "OVERDUE" | "PAID"
+  >("ALL");
+  const [quoteStatusFilter, setQuoteStatusFilter] = useState<
+    "ALL" | "PENDING" | "APPROVED"
+  >("ALL");
   const [nowMs, setNowMs] = useState<number>(0);
   const [reportPeriod, setReportPeriod] = useState<
     "this_month" | "3m" | "6m" | "12m" | "all"
@@ -245,8 +250,10 @@ export function DashboardClient({
   useEffect(() => {
     setNowMs(Date.now());
     try {
-      const saved = window.localStorage.getItem("robqtech_dashboard_theme");
-      if (saved === "dark") setDarkMode(true);
+      const collapsedSaved = window.localStorage.getItem(
+        "robqtech_sidebar_collapsed"
+      );
+      if (collapsedSaved === "1") setSidebarCollapsed(true);
       const params = new URLSearchParams(window.location.search);
       const sec = params.get("section");
       if (sec === "account") {
@@ -305,14 +312,11 @@ export function DashboardClient({
     }
   }, [profile]);
 
-  function toggleTheme() {
-    setDarkMode((prev) => {
+  function toggleSidebarCollapse() {
+    setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem(
-          "robqtech_dashboard_theme",
-          next ? "dark" : "light"
-        );
+        window.localStorage.setItem("robqtech_sidebar_collapsed", next ? "1" : "0");
       } catch {
         // ignore storage access issues
       }
@@ -904,6 +908,9 @@ export function DashboardClient({
     );
   });
 
+  const quotesAll = invoices.filter((i) => i.documentType === "QUOTE");
+  const quotesTotal = quotesAll.reduce((s, i) => s + i.total, 0);
+
   const nonQuotes = invoices.filter((i) => i.documentType !== "QUOTE");
   const pendingList = nonQuotes.filter((i) => i.status === "SENT");
   const overdueList = nonQuotes.filter((i) => i.status === "OVERDUE");
@@ -918,7 +925,7 @@ export function DashboardClient({
     links: {
       id: NavSection;
       label: string;
-      icon: React.ComponentType<{ className?: string }>;
+      icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
       plusHref?: string;
     }[];
   }[] = [
@@ -961,11 +968,7 @@ export function DashboardClient({
   }
 
   return (
-    <div
-      className={`flex min-h-screen bg-[#f8fafc] text-slate-900 transition-colors ${
-        darkMode ? "dashboard-dark" : ""
-      }`}
-    >
+    <div className="dashboard-shell flex min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)]">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -974,31 +977,52 @@ export function DashboardClient({
         />
       )}
 
-      {/* Left Sidebar (Rebill-style) */}
+      {/* Left Collapsible Navigation Rail */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--border-hairline)] bg-[var(--surface-card)] lg:static lg:translate-x-0 ${
+          sidebarCollapsed ? "lg:w-[68px]" : "lg:w-[240px]"
+        } w-[240px] ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/">
+        <div
+          className={`flex h-14 items-center border-b border-[var(--border-hairline)] ${
+            sidebarCollapsed ? "lg:justify-center lg:px-2 px-4 justify-between" : "justify-between px-4"
+          }`}
+        >
+          <Link href="/" className={sidebarCollapsed ? "lg:hidden" : ""}>
             <RobQTechLogo showSubtext={false} />
           </Link>
           <button
             type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1 text-slate-400 lg:hidden"
+            onClick={toggleSidebarCollapse}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="hidden h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] lg:inline-flex"
           >
-            <X className="h-4 w-4" />
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="rounded-md p-1 text-[var(--text-muted)] lg:hidden"
+          >
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Navigation Groups */}
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-1">
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
           {navItems.map((group) => (
             <div key={group.group}>
               {group.group !== "Workspace" && (
-                <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <p
+                  className={`mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] ${
+                    sidebarCollapsed ? "lg:hidden" : ""
+                  }`}
+                >
                   {group.group}
                 </p>
               )}
@@ -1009,31 +1033,41 @@ export function DashboardClient({
                   return (
                     <div
                       key={item.id}
-                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                      className={`flex items-center rounded-md px-2.5 py-2 text-xs font-medium ${
+                        sidebarCollapsed ? "lg:justify-center lg:px-0 justify-between" : "justify-between"
+                      } ${
                         active
-                          ? "bg-slate-100 font-semibold text-slate-900"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          ? "bg-[var(--surface-subtle)] font-semibold text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => selectSection(item.id)}
-                        className="flex flex-1 items-center gap-2.5 text-left"
+                        title={sidebarCollapsed ? item.label : undefined}
+                        className={`flex items-center gap-2.5 text-left ${
+                          sidebarCollapsed ? "lg:flex-none lg:justify-center flex-1" : "flex-1"
+                        }`}
                       >
                         <Icon
-                          className={`h-4 w-4 ${
-                            active ? "text-[#0284c7]" : "text-slate-400"
+                          strokeWidth={1.75}
+                          className={`h-4 w-4 shrink-0 ${
+                            active ? "text-[var(--accent-primary)]" : "text-[var(--text-muted)]"
                           }`}
                         />
-                        <span>{item.label}</span>
+                        <span className={sidebarCollapsed ? "lg:hidden" : ""}>
+                          {item.label}
+                        </span>
                       </button>
                       {item.plusHref && (
                         <Link
                           href={item.plusHref}
-                          title="Create new invoice"
-                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                          title="Create new document"
+                          className={`rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] ${
+                            sidebarCollapsed ? "lg:hidden" : ""
+                          }`}
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </Link>
                       )}
                     </div>
@@ -1045,48 +1079,41 @@ export function DashboardClient({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="border-t border-slate-200 p-3 space-y-2">
-          <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 px-2.5 py-2">
+        <div className="border-t border-[var(--border-hairline)] p-3 space-y-2">
+          <div
+            className={`flex items-center gap-2.5 rounded-md bg-[var(--surface-subtle)] px-2.5 py-2 ${
+              sidebarCollapsed ? "lg:justify-center lg:px-1" : ""
+            }`}
+          >
             <Suspense fallback={null}>
               <Show when="signed-in">
                 <UserButton />
               </Show>
             </Suspense>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-slate-900">
+            <div className={`min-w-0 flex-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
                 {profile?.name || user?.fullName || "RobQTech Billing"}
               </p>
-              <p className="truncate text-[10px] text-slate-500">
+              <p className="truncate text-[10px] text-[var(--text-muted)]">
                 {profile?.email ||
                   user?.primaryEmailAddress?.emailAddress ||
                   "Guest"}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              aria-label={
-                darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
-              }
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-            >
-              {darkMode ? (
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
-              ) : (
-                <Moon className="h-3.5 w-3.5" />
-              )}
-            </button>
           </div>
 
-          <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500">
+          <div
+            className={`flex items-center justify-between px-1 text-[11px] font-medium text-[var(--text-muted)] ${
+              sidebarCollapsed ? "lg:hidden" : ""
+            }`}
+          >
             <a
               href="https://robqtech.co.za/ticket"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-slate-900"
+              className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
             >
-              <HelpCircle className="h-3.5 w-3.5" />
+              <HelpCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Help</span>
             </a>
             <Suspense fallback={null}>
@@ -1094,9 +1121,9 @@ export function DashboardClient({
                 <SignOutButton>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 hover:text-rose-600"
+                    className="inline-flex items-center gap-1 hover:text-rose-500"
                   >
-                    <LogOut className="h-3.5 w-3.5" />
+                    <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>Sign out</span>
                   </button>
                 </SignOutButton>
@@ -1108,8 +1135,8 @@ export function DashboardClient({
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0 overflow-x-hidden">
-        {/* Top Navbar (Search + Mobile Menu + Quick Action) */}
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-8">
+        {/* Top Navbar (Search + Instant Atomic Theme + Notifications + CTA) */}
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--surface-card)] px-4 sm:px-8">
           <div className="flex flex-1 items-center gap-3 min-w-0">
             <button
               type="button"
@@ -1193,6 +1220,8 @@ export function DashboardClient({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle />
+
             {/* Notification Bell */}
             <div className="relative">
               <button
@@ -1466,275 +1495,458 @@ export function DashboardClient({
                     <div className="space-y-6">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h1 className="text-xl font-bold text-slate-900">
+                          <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">
                             Dashboard
                           </h1>
-                          <p className="text-xs text-slate-500">
-                            Overview of pending, overdue, and collected
-                            invoices.
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Overview of collected, pending, overdue, and quoted revenue.
                           </p>
                         </div>
                         <Link
                           href="/app"
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
+                          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>New Invoice / Quote</span>
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>New Document</span>
                         </Link>
                       </div>
 
-                      <div className="grid gap-4 sm:grid-cols-3">
-                        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-                          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                            <span>Pending (Sent)</span>
-                            <Clock className="h-4 w-4 text-[#0284c7]" />
-                          </div>
-                          <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900">
-                            {formatCurrency(pendingTotal, "ZAR")}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {pendingList.length} invoice(s) awaiting payment
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 shadow-xs">
-                          <div className="flex items-center justify-between text-xs font-semibold text-rose-700">
-                            <span>Overdue</span>
-                            <AlertCircle className="h-4 w-4 text-rose-600" />
-                          </div>
-                          <p className="mt-2 font-mono text-2xl font-extrabold text-rose-700">
-                            {formatCurrency(overdueTotal, "ZAR")}
-                          </p>
-                          <p className="mt-1 text-xs text-rose-600">
-                            {overdueList.length} invoice(s) past due date
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-xs">
-                          <div className="flex items-center justify-between text-xs font-semibold text-[#065f46]">
+                      <div className="grid grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
+                        <div className="flex h-full flex-col justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
                             <span>Collected (Paid)</span>
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            <CheckCircle2 className="h-4 w-4 text-emerald-500" strokeWidth={1.75} />
                           </div>
-                          <p className="mt-2 font-mono text-2xl font-extrabold text-[#065f46]">
+                          <p className="font-display mt-3 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
                             {formatCurrency(paidTotal, "ZAR")}
                           </p>
-                          <p className="mt-1 text-xs text-emerald-700">
-                            {paidList.length} invoice(s) settled
+                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                            {paidList.length} settled
+                          </p>
+                        </div>
+
+                        <div className="flex h-full flex-col justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
+                            <span>Pending (Sent)</span>
+                            <Clock className="h-4 w-4 text-sky-500" strokeWidth={1.75} />
+                          </div>
+                          <p className="font-display mt-3 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+                            {formatCurrency(pendingTotal, "ZAR")}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                            {pendingList.length} awaiting payment
+                          </p>
+                        </div>
+
+                        <div className="flex h-full flex-col justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
+                            <span>Overdue</span>
+                            <AlertCircle className="h-4 w-4 text-rose-500" strokeWidth={1.75} />
+                          </div>
+                          <p className="font-display mt-3 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+                            {formatCurrency(overdueTotal, "ZAR")}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                            {overdueList.length} past due date
+                          </p>
+                        </div>
+
+                        <div className="flex h-full flex-col justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
+                            <span>Active Quotes</span>
+                            <FileSpreadsheet className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.75} />
+                          </div>
+                          <p className="font-display mt-3 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+                            {formatCurrency(quotesTotal, "ZAR")}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                            {quotesAll.length} quotation(s)
                           </p>
                         </div>
                       </div>
 
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs">
-                        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                            Recent Invoices
-                          </h2>
-                          <button
-                            type="button"
-                            onClick={() => setSection("invoices")}
-                            className="text-xs font-semibold text-[#0284c7] hover:underline"
-                          >
-                            View all
-                          </button>
-                        </div>
-                        {loading ? (
-                          <div className="flex items-center justify-center py-10 text-xs text-slate-500">
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            Loading...
-                          </div>
-                        ) : filteredInvoices.length === 0 ? (
-                          <p className="py-10 text-center text-xs text-slate-500">
-                            No saved invoices yet. Create one in{" "}
-                            <Link
-                              href="/app"
-                              className="font-semibold text-[#0284c7] underline"
+                      <DataTable
+                        data={filteredInvoices.slice(0, 8)}
+                        loading={loading}
+                        keyExtractor={(inv) => inv.id}
+                        emptyMessage="No saved invoices yet. Create your first invoice in the workspace."
+                        onRowClick={(inv) => openInvoiceDetail(inv.id)}
+                        toolbar={
+                          <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              Recent Invoices
+                            </h2>
+                            <button
+                              type="button"
+                              onClick={() => selectSection("invoices")}
+                              className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
                             >
-                              the Invoice Tool
-                            </Link>
-                            .
-                          </p>
-                        ) : (
-                          <div className="divide-y divide-slate-100">
-                            {filteredInvoices.slice(0, 8).map((inv) => (
-                              <div
-                                key={inv.id}
-                                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50"
-                              >
+                              View all
+                            </button>
+                          </div>
+                        }
+                        columns={[
+                          {
+                            key: "number",
+                            header: "Number",
+                            widthClass: "w-[140px]",
+                            render: (inv) => (
+                              <span className="block truncate font-mono text-xs font-semibold text-[var(--text-primary)]">
+                                {inv.documentNumber}
+                              </span>
+                            ),
+                          },
+                          {
+                            key: "client",
+                            header: "Client",
+                            widthClass: "w-auto",
+                            render: (inv) => (
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-[var(--text-primary)]">
+                                  {inv.clientName || "Unnamed Client"}
+                                </p>
+                                {inv.dueDate && (
+                                  <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                    Due {formatDisplayDate(inv.dueDate)}
+                                  </p>
+                                )}
+                              </div>
+                            ),
+                          },
+                          {
+                            key: "status",
+                            header: "Status",
+                            widthClass: "w-[120px]",
+                            render: (inv) => <StatusPill status={inv.status} />,
+                          },
+                          {
+                            key: "amount",
+                            header: "Amount",
+                            widthClass: "w-[136px]",
+                            align: "right",
+                            render: (inv) => (
+                              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                                {formatCurrency(inv.total, inv.currency)}
+                              </span>
+                            ),
+                          },
+                          {
+                            key: "actions",
+                            header: "",
+                            widthClass: "w-[116px]",
+                            align: "right",
+                            render: (inv) =>
+                              inv.status !== "PAID" ? (
                                 <button
                                   type="button"
-                                  onClick={() => openInvoiceDetail(inv.id)}
-                                  className="text-left"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleStatusUpdate(inv.id, { status: "PAID" });
+                                  }}
+                                  className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
                                 >
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono text-xs font-bold text-slate-900">
-                                      #{inv.documentNumber}
-                                    </span>
-                                    <span
-                                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ring-1 ${STATUS_BADGE[inv.status]}`}
-                                    >
-                                      {inv.status}
-                                    </span>
-                                  </div>
-                                  <p className="mt-0.5 text-xs text-slate-600">
-                                    {inv.clientName || "Unnamed Client"}
-                                  </p>
+                                  Mark Paid
                                 </button>
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-xs font-bold text-slate-900">
-                                    {formatCurrency(inv.total, inv.currency)}
-                                  </span>
-                                  {inv.status !== "PAID" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleStatusUpdate(inv.id, {
-                                          status: "PAID",
-                                        })
-                                      }
-                                      className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#065f46]"
-                                    >
-                                      Mark Paid
-                                    </button>
-                                  )}
-                                </div>
+                              ) : (
+                                <span className="text-[11px] text-[var(--text-muted)]">
+                                  Settled
+                                </span>
+                              ),
+                          },
+                        ]}
+                        mobileCard={(inv) => (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                                {inv.documentNumber}
+                              </span>
+                              <StatusPill status={inv.status} />
+                            </div>
+                            <div className="flex items-end justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                                  {inv.clientName || "Unnamed Client"}
+                                </p>
+                                <p className="text-[11px] text-[var(--text-muted)]">
+                                  Due {inv.dueDate ? formatDisplayDate(inv.dueDate) : "—"}
+                                </p>
                               </div>
-                            ))}
+                              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                                <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                                  {formatCurrency(inv.total, inv.currency)}
+                                </span>
+                                {inv.status !== "PAID" && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleStatusUpdate(inv.id, { status: "PAID" });
+                                    }}
+                                    className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+                                  >
+                                    Mark Paid
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           </div>
                         )}
-                      </div>
+                      />
                     </div>
                   )}
 
                   {/* SECTION: INVOICES OR QUOTES LIST */}
-                  {(section === "invoices" || section === "quotes") && (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h1 className="text-xl font-bold capitalize text-slate-900">
-                            {section}
-                          </h1>
-                          <p className="text-xs text-slate-500">
-                            Click any document to inspect the full A4 preview.
-                          </p>
-                        </div>
-                        <Link
-                          href="/app"
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369a1]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>
-                            New {section === "quotes" ? "Quote" : "Invoice"}
-                          </span>
-                        </Link>
-                      </div>
+                  {(section === "invoices" || section === "quotes") && (() => {
+                    const visibleDocs =
+                      section === "quotes"
+                        ? filteredQuotes.filter((doc) => {
+                            if (quoteStatusFilter === "APPROVED") return Boolean(doc.approvedAt);
+                            if (quoteStatusFilter === "PENDING") return !doc.approvedAt;
+                            return true;
+                          })
+                        : filteredInvoices.filter((doc) => {
+                            if (invoiceStatusFilter === "ALL") return true;
+                            return doc.status === invoiceStatusFilter;
+                          });
 
-                      {loadingDetail && (
-                        <div className="text-xs text-[#0284c7]">
-                          Opening document...
+                    return (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h1 className="font-display text-xl font-bold capitalize text-[var(--text-primary)]">
+                              {section}
+                            </h1>
+                            <p className="text-xs text-[var(--text-muted)]">
+                              Select any document to inspect the full A4 preview.
+                            </p>
+                          </div>
+                          <Link
+                            href="/app"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                          >
+                            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>
+                              New {section === "quotes" ? "Quote" : "Invoice"}
+                            </span>
+                          </Link>
                         </div>
-                      )}
 
-                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-xs">
-                        {(section === "quotes"
-                          ? filteredQuotes
-                          : filteredInvoices
-                        ).length === 0 ? (
-                          <p className="py-12 text-center text-xs text-slate-500">
-                            No {section} found.
-                          </p>
-                        ) : (
-                          (section === "quotes"
-                            ? filteredQuotes
-                            : filteredInvoices
-                          ).map((doc) => (
-                            <div
-                              key={doc.id}
-                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => openInvoiceDetail(doc.id)}
-                                className="flex-1 text-left"
-                              >
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-xs font-bold text-[#0369a1] hover:underline">
-                                    #{doc.documentNumber}
-                                  </span>
-                                  <span
-                                    className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ring-1 ${STATUS_BADGE[doc.status]}`}
-                                  >
-                                    {doc.status}
-                                  </span>
-                                  {section === "quotes" && doc.approvedAt && (
-                                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#065f46] ring-1 ring-emerald-200">
-                                      Approved
-                                    </span>
+                        {loadingDetail && (
+                          <div className="text-xs text-[var(--accent-primary)]">
+                            Opening document...
+                          </div>
+                        )}
+
+                        <DataTable
+                          data={visibleDocs}
+                          loading={loading}
+                          keyExtractor={(doc) => doc.id}
+                          emptyMessage={`No ${section} found matching this filter.`}
+                          onRowClick={(doc) => openInvoiceDetail(doc.id)}
+                          toolbar={
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px] font-medium">
+                                {section === "quotes"
+                                  ? (["ALL", "PENDING", "APPROVED"] as const).map((tab) => (
+                                      <button
+                                        key={tab}
+                                        type="button"
+                                        onClick={() => setQuoteStatusFilter(tab)}
+                                        className={`rounded px-2.5 py-1 capitalize ${
+                                          quoteStatusFilter === tab
+                                            ? "bg-[var(--surface-card)] text-[var(--text-primary)]"
+                                            : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                        }`}
+                                      >
+                                        {tab.toLowerCase()}
+                                      </button>
+                                    ))
+                                  : (["ALL", "DRAFT", "SENT", "OVERDUE", "PAID"] as const).map(
+                                      (tab) => (
+                                        <button
+                                          key={tab}
+                                          type="button"
+                                          onClick={() => setInvoiceStatusFilter(tab)}
+                                          className={`rounded px-2.5 py-1 capitalize ${
+                                            invoiceStatusFilter === tab
+                                              ? "bg-[var(--surface-card)] text-[var(--text-primary)]"
+                                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                          }`}
+                                        >
+                                          {tab.toLowerCase()}
+                                        </button>
+                                      )
+                                    )}
+                              </div>
+                              <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                                {visibleDocs.length} record(s)
+                              </span>
+                            </div>
+                          }
+                          columns={[
+                            {
+                              key: "number",
+                              header: "Number",
+                              widthClass: "w-[140px]",
+                              render: (doc) => (
+                                <span className="block truncate font-mono text-xs font-semibold text-[var(--accent-primary)]">
+                                  {doc.documentNumber}
+                                </span>
+                              ),
+                            },
+                            {
+                              key: "client",
+                              header: "Client",
+                              widthClass: "w-auto",
+                              render: (doc) => (
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium text-[var(--text-primary)]">
+                                    {doc.clientName || "Unnamed Client"}
+                                  </p>
+                                  {doc.clientEmail && (
+                                    <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                      {doc.clientEmail}
+                                    </p>
                                   )}
                                 </div>
-                                <p className="mt-0.5 text-xs text-slate-700">
-                                  {doc.clientName || "Unnamed Client"} &bull;{" "}
-                                  Due:{" "}
-                                  {doc.dueDate
-                                    ? formatDisplayDate(doc.dueDate)
-                                    : "—"}
-                                </p>
-                              </button>
-
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-sm font-extrabold text-slate-900">
+                              ),
+                            },
+                            {
+                              key: "due",
+                              header: "Due Date",
+                              widthClass: "w-[120px]",
+                              render: (doc) => (
+                                <span className="text-xs text-[var(--text-secondary)]">
+                                  {doc.dueDate ? formatDisplayDate(doc.dueDate) : "—"}
+                                </span>
+                              ),
+                            },
+                            {
+                              key: "status",
+                              header: "Status",
+                              widthClass: "w-[130px]",
+                              render: (doc) => (
+                                <div className="flex items-center gap-1.5">
+                                  <StatusPill
+                                    status={
+                                      section === "quotes" && doc.approvedAt
+                                        ? "APPROVED"
+                                        : doc.status
+                                    }
+                                  />
+                                </div>
+                              ),
+                            },
+                            {
+                              key: "total",
+                              header: "Amount",
+                              widthClass: "w-[132px]",
+                              align: "right",
+                              render: (doc) => (
+                                <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
                                   {formatCurrency(doc.total, doc.currency)}
                                 </span>
-                                {section === "quotes" &&
-                                  doc.convertedInvoiceId && (
+                              ),
+                            },
+                            {
+                              key: "actions",
+                              header: "",
+                              widthClass: "w-[144px]",
+                              align: "right",
+                              render: (doc) => (
+                                <div
+                                  className="inline-flex items-center gap-1.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {section === "quotes" && doc.convertedInvoiceId && (
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        openInvoiceDetail(
-                                          doc.convertedInvoiceId!
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#065f46]"
+                                      onClick={() => openInvoiceDetail(doc.convertedInvoiceId!)}
+                                      className="rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
                                     >
-                                      <span>View Invoice</span>
+                                      Invoice
                                     </button>
                                   )}
-                                {section === "invoices" &&
-                                  doc.status !== "PAID" && (
+                                  {section === "invoices" && doc.status !== "PAID" && (
                                     <button
                                       type="button"
                                       onClick={() => handleRemind(doc.id)}
-                                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-[#0369a1]"
+                                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
                                     >
-                                      <BellRing className="h-3 w-3" />
-                                      <span>Follow Up</span>
+                                      <BellRing className="h-3 w-3" strokeWidth={1.75} />
+                                      <span>Remind</span>
                                     </button>
                                   )}
-                                <a
-                                  href={`/i/${doc.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:text-[#0284c7]"
-                                  title="Open hosted link"
+                                  <a
+                                    href={`/i/${doc.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded-md border border-[var(--border-hairline)] p-1.5 text-[var(--text-muted)] hover:text-[var(--accent-primary)]"
+                                    title="Open hosted link"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                  </a>
+                                </div>
+                              ),
+                            },
+                          ]}
+                          mobileCard={(doc) => (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-xs font-semibold text-[var(--accent-primary)]">
+                                  {doc.documentNumber}
+                                </span>
+                                <StatusPill
+                                  status={
+                                    section === "quotes" && doc.approvedAt
+                                      ? "APPROVED"
+                                      : doc.status
+                                  }
+                                />
+                              </div>
+                              <div className="flex items-end justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                                    {doc.clientName || "Unnamed Client"}
+                                  </p>
+                                  <p className="text-[11px] text-[var(--text-muted)]">
+                                    Due {doc.dueDate ? formatDisplayDate(doc.dueDate) : "—"}
+                                  </p>
+                                </div>
+                                <div
+                                  className="flex shrink-0 items-center gap-2"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </a>
+                                  <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                                    {formatCurrency(doc.total, doc.currency)}
+                                  </span>
+                                  <a
+                                    href={`/i/${doc.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded-md border border-[var(--border-hairline)] p-1.5 text-[var(--text-muted)]"
+                                    title="Open hosted link"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                  </a>
+                                </div>
                               </div>
                             </div>
-                          ))
-                        )}
+                          )}
+                        />
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* SECTION: CLIENTS */}
                   {section === "clients" && (
                     <div className="space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h1 className="text-xl font-bold text-slate-900">
+                          <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">
                             Clients
                           </h1>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-[var(--text-muted)]">
                             Saved directory &amp; per-client payment health.
                           </p>
                         </div>
@@ -1747,51 +1959,108 @@ export function DashboardClient({
                               );
                               showToast("Copied Client Intake Link!");
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
                           >
-                            <Link2 className="h-3.5 w-3.5 text-[#0284c7]" />
+                            <Link2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" strokeWidth={1.75} />
                             <span>Copy Client Intake Link</span>
                           </button>
                         )}
                       </div>
 
-                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-xs">
-                        {filteredClients.length === 0 ? (
-                          <p className="py-12 text-center text-xs text-slate-500">
-                            No clients saved yet. Share your Client Intake Link
-                            or save one in the Invoice Tool.
-                          </p>
-                        ) : (
-                          filteredClients.map((c) => (
-                            <div
-                              key={c.id}
-                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
-                            >
-                              <div>
-                                <p className="text-sm font-bold text-slate-900">
+                      <DataTable
+                        data={filteredClients}
+                        loading={loading}
+                        keyExtractor={(c) => c.id}
+                        emptyMessage="No clients saved yet. Share your Client Intake Link or save one in the Invoice Tool."
+                        columns={[
+                          {
+                            key: "name",
+                            header: "Client",
+                            widthClass: "w-auto",
+                            render: (c) => (
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-[var(--text-primary)]">
                                   {c.name}
                                 </p>
-                                <p className="text-xs text-slate-500">
-                                  {[c.email, c.phone]
-                                    .filter(Boolean)
-                                    .join(" • ") || "No contact info"}
+                                <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                  {[c.email, c.phone].filter(Boolean).join(" • ") || "No contact info"}
                                 </p>
                               </div>
-                              <div className="flex gap-4 font-mono text-xs">
-                                <span className="text-[#0369a1]">
-                                  Pending: {formatCurrency(c.totals.pending, "ZAR")}
-                                </span>
-                                <span className="text-rose-600">
-                                  Overdue: {formatCurrency(c.totals.overdue, "ZAR")}
-                                </span>
-                                <span className="text-[#065f46]">
-                                  Paid: {formatCurrency(c.totals.paid, "ZAR")}
-                                </span>
+                            ),
+                          },
+                          {
+                            key: "pending",
+                            header: "Pending",
+                            widthClass: "w-[136px]",
+                            align: "right",
+                            render: (c) => (
+                              <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                                {formatCurrency(c.totals.pending, "ZAR")}
+                              </span>
+                            ),
+                          },
+                          {
+                            key: "overdue",
+                            header: "Overdue",
+                            widthClass: "w-[136px]",
+                            align: "right",
+                            render: (c) => (
+                              <span
+                                className={`font-mono text-xs tabular-nums ${
+                                  c.totals.overdue > 0
+                                    ? "font-semibold text-rose-500"
+                                    : "text-[var(--text-muted)]"
+                                }`}
+                              >
+                                {formatCurrency(c.totals.overdue, "ZAR")}
+                              </span>
+                            ),
+                          },
+                          {
+                            key: "paid",
+                            header: "Paid",
+                            widthClass: "w-[136px]",
+                            align: "right",
+                            render: (c) => (
+                              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                                {formatCurrency(c.totals.paid, "ZAR")}
+                              </span>
+                            ),
+                          },
+                        ]}
+                        mobileCard={(c) => (
+                          <div className="space-y-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                                {c.name}
+                              </p>
+                              <p className="truncate text-xs text-[var(--text-muted)]">
+                                {[c.email, c.phone].filter(Boolean).join(" • ") || "No contact info"}
+                              </p>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono text-[11px] tabular-nums">
+                              <div>
+                                <p className="text-[10px] font-sans text-[var(--text-muted)]">Pending</p>
+                                <p className="font-semibold text-[var(--text-secondary)]">
+                                  {formatCurrency(c.totals.pending, "ZAR")}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[10px] font-sans text-[var(--text-muted)]">Overdue</p>
+                                <p className="font-semibold text-rose-500">
+                                  {formatCurrency(c.totals.overdue, "ZAR")}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-[10px] font-sans text-[var(--text-muted)]">Paid</p>
+                                <p className="font-semibold text-[var(--text-primary)]">
+                                  {formatCurrency(c.totals.paid, "ZAR")}
+                                </p>
                               </div>
                             </div>
-                          ))
+                          </div>
                         )}
-                      </div>
+                      />
                     </div>
                   )}
 
@@ -3950,49 +4219,52 @@ export function DashboardClient({
                             })()}
                           </div>
 
-                          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                            {(() => {
-                              const uq = adminUserSearch.trim().toLowerCase();
-                              const filteredUsers = (adminData?.users ?? []).filter(
-                                (u) => {
-                                  if (
-                                    adminUserFilter === "free" &&
-                                    u.effectiveBadge !== "FREE"
-                                  ) {
-                                    return false;
-                                  }
-                                  if (
-                                    adminUserFilter === "trial" &&
-                                    u.effectiveBadge !== "PRO TRIAL"
-                                  ) {
-                                    return false;
-                                  }
-                                  if (
-                                    adminUserFilter === "paid" &&
-                                    u.effectiveBadge !== "PRO" &&
-                                    u.effectiveBadge !== "STANDARD"
-                                  ) {
-                                    return false;
-                                  }
-                                  if (!uq) return true;
-                                  return (
-                                    (u.businessName || "")
-                                      .toLowerCase()
-                                      .includes(uq) ||
-                                    (u.fullName || "")
-                                      .toLowerCase()
-                                      .includes(uq) ||
-                                    (u.userEmail || "")
-                                      .toLowerCase()
-                                      .includes(uq) ||
-                                    u.userId.toLowerCase().includes(uq)
-                                  );
+                          {(() => {
+                            const uq = adminUserSearch.trim().toLowerCase();
+                            const filteredUsers = (adminData?.users ?? []).filter(
+                              (u) => {
+                                if (
+                                  adminUserFilter === "free" &&
+                                  u.effectiveBadge !== "FREE"
+                                ) {
+                                  return false;
                                 }
-                              );
-                              return (
-                                <>
+                                if (
+                                  adminUserFilter === "trial" &&
+                                  u.effectiveBadge !== "PRO TRIAL"
+                                ) {
+                                  return false;
+                                }
+                                if (
+                                  adminUserFilter === "paid" &&
+                                  u.effectiveBadge !== "PRO" &&
+                                  u.effectiveBadge !== "STANDARD"
+                                ) {
+                                  return false;
+                                }
+                                if (!uq) return true;
+                                return (
+                                  (u.businessName || "")
+                                    .toLowerCase()
+                                    .includes(uq) ||
+                                  (u.fullName || "")
+                                    .toLowerCase()
+                                    .includes(uq) ||
+                                  (u.userEmail || "")
+                                    .toLowerCase()
+                                    .includes(uq) ||
+                                  u.userId.toLowerCase().includes(uq)
+                                );
+                              }
+                            );
+                            return (
+                              <DataTable
+                                data={filteredUsers}
+                                keyExtractor={(u) => u.userId}
+                                emptyMessage="No matching users found."
+                                toolbar={
                                   <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <h2 className="text-sm font-bold text-slate-900">
+                                    <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                                       All Users &amp; Subscriptions ({filteredUsers.length})
                                     </h2>
                                     <div className="flex flex-wrap items-center gap-2">
@@ -4003,9 +4275,9 @@ export function DashboardClient({
                                         onChange={(e) =>
                                           setAdminUserSearch(e.target.value)
                                         }
-                                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0284c7] focus:bg-white focus:outline-none"
+                                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                                       />
-                                      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
+                                      <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px] font-medium">
                                         {(
                                           ["all", "free", "trial", "paid"] as const
                                         ).map((st) => (
@@ -4013,10 +4285,10 @@ export function DashboardClient({
                                             key={st}
                                             type="button"
                                             onClick={() => setAdminUserFilter(st)}
-                                            className={`rounded-lg px-2.5 py-1 capitalize transition ${
+                                            className={`rounded px-2.5 py-1 capitalize ${
                                               adminUserFilter === st
-                                                ? "bg-white text-slate-900 shadow-xs"
-                                                : "text-slate-600"
+                                                ? "bg-[var(--surface-card)] text-[var(--text-primary)]"
+                                                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                                             }`}
                                           >
                                             {st}
@@ -4025,180 +4297,179 @@ export function DashboardClient({
                                       </div>
                                     </div>
                                   </div>
-                                  <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-xs">
-                                      <thead>
-                                        <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                                          <th className="py-2 pr-3">User / Business</th>
-                                          <th className="py-2 pr-3">Plan Status</th>
-                                          <th className="py-2 pr-3">Docs</th>
-                                          <th className="py-2 pr-3">Period End</th>
-                                          <th className="py-2 pr-3">Signed Up / Last Seen</th>
-                                          <th className="py-2">Admin Actions</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody className="divide-y divide-slate-100">
-                                        {filteredUsers.length === 0 ? (
-                                          <tr>
-                                            <td
-                                              colSpan={6}
-                                              className="py-6 text-center text-xs text-slate-500"
-                                            >
-                                              No matching users found.
-                                            </td>
-                                          </tr>
-                                        ) : (
-                                          filteredUsers.map((u) => (
-                                            <tr key={u.userId}>
-                                              <td className="py-2.5 pr-3">
-                                                <p className="font-semibold text-slate-900">
-                                                  {u.businessName ||
-                                                    u.fullName ||
-                                                    u.userEmail ||
-                                                    u.userId}
-                                                </p>
-                                                {u.businessName &&
-                                                  u.fullName &&
-                                                  u.fullName !== u.businessName && (
-                                                    <p className="text-[11px] text-slate-600">
-                                                      {u.fullName}
-                                                    </p>
-                                                  )}
-                                                {u.userEmail && (
-                                                  <p className="text-[11px] text-slate-500">
-                                                    {u.userEmail}
-                                                  </p>
-                                                )}
-                                              </td>
-                                              <td className="py-2.5 pr-3">
-                                                <span
-                                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                                                    u.effectiveBadge === "OWNER"
-                                                      ? "bg-[#0b1120] text-white"
-                                                      : u.effectiveBadge === "PRO" ||
-                                                          u.effectiveBadge ===
-                                                            "STANDARD"
-                                                        ? "bg-emerald-100 text-[#065f46]"
-                                                        : u.effectiveBadge ===
-                                                            "PRO TRIAL"
-                                                          ? "bg-sky-100 text-[#0284c7]"
-                                                          : u.effectiveBadge ===
-                                                              "EXPIRED"
-                                                            ? "bg-amber-100 text-amber-800"
-                                                            : u.effectiveBadge ===
-                                                                "CANCELED"
-                                                              ? "bg-rose-100 text-rose-700"
-                                                              : "bg-slate-100 text-slate-600"
-                                                  }`}
-                                                >
-                                                  {u.effectiveBadge}
-                                                </span>
-                                              </td>
-                                              <td className="py-2.5 pr-3 font-mono text-slate-700">
-                                                {u.invoiceCount}
-                                              </td>
-                                              <td className="py-2.5 pr-3 text-slate-500">
-                                                {u.isOwner
-                                                  ? "Unlimited"
-                                                  : u.currentPeriodEnd
-                                                    ? formatDisplayDate(
-                                                        u.currentPeriodEnd.slice(0, 10)
-                                                      )
-                                                    : "—"}
-                                              </td>
-                                              <td className="py-2.5 pr-3 text-[11px] text-slate-500 whitespace-nowrap">
-                                                {u.createdAt || u.lastSignInAt ? (
-                                                  <div className="space-y-0.5">
-                                                    {u.createdAt && (
-                                                      <p>
-                                                        Joined:{" "}
-                                                        {formatDisplayDate(
-                                                          u.createdAt.slice(0, 10)
-                                                        )}
-                                                      </p>
-                                                    )}
-                                                    {u.lastSignInAt && (
-                                                      <p className="text-slate-600">
-                                                        Last seen:{" "}
-                                                        {formatDisplayDate(
-                                                          u.lastSignInAt.slice(0, 10)
-                                                        )}
-                                                      </p>
-                                                    )}
-                                                  </div>
-                                                ) : (
-                                                  "—"
-                                                )}
-                                              </td>
-                                              <td className="py-2.5">
-                                                {u.isOwner ? (
-                                                  <span className="text-[11px] text-slate-400">
-                                                    Platform Owner
-                                                  </span>
-                                                ) : (
-                                                  <div className="flex flex-wrap items-center gap-1.5">
-                                                    <button
-                                                      type="button"
-                                                      disabled={adminBusyId === u.userId}
-                                                      onClick={() =>
-                                                        handleAdminUserAction(
-                                                          u.userId,
-                                                          u.userEmail,
-                                                          "grant_pro"
-                                                        )
-                                                      }
-                                                      className="rounded-lg bg-[#065f46] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#047857] disabled:opacity-60"
-                                                    >
-                                                      Grant Pro (30d)
-                                                    </button>
-                                                    <button
-                                                      type="button"
-                                                      disabled={adminBusyId === u.userId}
-                                                      onClick={() =>
-                                                        handleAdminUserAction(
-                                                          u.userId,
-                                                          u.userEmail,
-                                                          "grant_standard"
-                                                        )
-                                                      }
-                                                      className="rounded-lg bg-[#0284c7] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0369a1] disabled:opacity-60"
-                                                    >
-                                                      Grant Std (30d)
-                                                    </button>
-                                                    {(u.effectiveBadge === "PRO" ||
-                                                      u.effectiveBadge === "STANDARD" ||
-                                                      u.effectiveBadge ===
-                                                        "PRO TRIAL") && (
-                                                      <button
-                                                        type="button"
-                                                        disabled={
-                                                          adminBusyId === u.userId
-                                                        }
-                                                        onClick={() =>
-                                                          handleAdminUserAction(
-                                                            u.userId,
-                                                            u.userEmail,
-                                                            "revoke"
-                                                          )
-                                                        }
-                                                        className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-                                                      >
-                                                        Revoke
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                )}
-                                              </td>
-                                            </tr>
-                                          ))
+                                }
+                                columns={[
+                                  {
+                                    key: "user",
+                                    header: "User / Business",
+                                    widthClass: "w-auto",
+                                    render: (u) => (
+                                      <div className="min-w-0">
+                                        <p className="truncate font-semibold text-[var(--text-primary)]">
+                                          {u.businessName ||
+                                            u.fullName ||
+                                            u.userEmail ||
+                                            u.userId}
+                                        </p>
+                                        {u.userEmail && (
+                                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                            {u.userEmail}
+                                          </p>
                                         )}
-                                      </tbody>
-                                    </table>
+                                      </div>
+                                    ),
+                                  },
+                                  {
+                                    key: "status",
+                                    header: "Plan",
+                                    widthClass: "w-[116px]",
+                                    render: (u) => <StatusPill status={u.effectiveBadge} />,
+                                  },
+                                  {
+                                    key: "docs",
+                                    header: "Docs",
+                                    widthClass: "w-[68px]",
+                                    align: "right",
+                                    render: (u) => (
+                                      <span className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                                        {u.invoiceCount}
+                                      </span>
+                                    ),
+                                  },
+                                  {
+                                    key: "activity",
+                                    header: "Joined / Seen",
+                                    widthClass: "w-[152px]",
+                                    render: (u) =>
+                                      u.createdAt || u.lastSignInAt ? (
+                                        <div className="space-y-0.5 text-[11px] text-[var(--text-muted)]">
+                                          {u.createdAt && (
+                                            <p className="truncate">
+                                              Joined {formatDisplayDate(u.createdAt.slice(0, 10))}
+                                            </p>
+                                          )}
+                                          {u.lastSignInAt && (
+                                            <p className="truncate text-[var(--text-secondary)]">
+                                              Seen {formatDisplayDate(u.lastSignInAt.slice(0, 10))}
+                                            </p>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <span className="text-[11px] text-[var(--text-muted)]">—</span>
+                                      ),
+                                  },
+                                  {
+                                    key: "actions",
+                                    header: "Actions",
+                                    widthClass: "w-[228px]",
+                                    align: "right",
+                                    render: (u) =>
+                                      u.isOwner ? (
+                                        <span className="text-[11px] text-[var(--text-muted)]">
+                                          Platform Owner
+                                        </span>
+                                      ) : (
+                                        <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                                          <button
+                                            type="button"
+                                            disabled={adminBusyId === u.userId}
+                                            onClick={() =>
+                                              handleAdminUserAction(
+                                                u.userId,
+                                                u.userEmail,
+                                                "grant_pro"
+                                              )
+                                            }
+                                            className="rounded-md bg-[#065f46] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#047857] disabled:opacity-60"
+                                          >
+                                            Pro 30d
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={adminBusyId === u.userId}
+                                            onClick={() =>
+                                              handleAdminUserAction(
+                                                u.userId,
+                                                u.userEmail,
+                                                "grant_standard"
+                                              )
+                                            }
+                                            className="rounded-md bg-[#0284c7] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#0369a1] disabled:opacity-60"
+                                          >
+                                            Std 30d
+                                          </button>
+                                          {(u.effectiveBadge === "PRO" ||
+                                            u.effectiveBadge === "STANDARD" ||
+                                            u.effectiveBadge === "PRO TRIAL") && (
+                                            <button
+                                              type="button"
+                                              disabled={adminBusyId === u.userId}
+                                              onClick={() =>
+                                                handleAdminUserAction(
+                                                  u.userId,
+                                                  u.userEmail,
+                                                  "revoke"
+                                                )
+                                              }
+                                              className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-500 hover:bg-rose-500/20 disabled:opacity-60"
+                                            >
+                                              Revoke
+                                            </button>
+                                          )}
+                                        </div>
+                                      ),
+                                  },
+                                ]}
+                                mobileCard={(u) => (
+                                  <div className="space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                                          {u.businessName || u.fullName || u.userEmail || u.userId}
+                                        </p>
+                                        {u.userEmail && (
+                                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                            {u.userEmail}
+                                          </p>
+                                        )}
+                                      </div>
+                                      <StatusPill status={u.effectiveBadge} />
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                                      <span className="tabular-nums">{u.invoiceCount} docs</span>
+                                      <span>
+                                        {u.lastSignInAt
+                                          ? `Seen ${formatDisplayDate(u.lastSignInAt.slice(0, 10))}`
+                                          : u.createdAt
+                                            ? `Joined ${formatDisplayDate(u.createdAt.slice(0, 10))}`
+                                            : "—"}
+                                      </span>
+                                    </div>
+                                    {!u.isOwner && (
+                                      <div className="flex flex-wrap gap-1.5 pt-1">
+                                        <button
+                                          type="button"
+                                          disabled={adminBusyId === u.userId}
+                                          onClick={() => handleAdminUserAction(u.userId, u.userEmail, "grant_pro")}
+                                          className="rounded-md bg-[#065f46] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60"
+                                        >
+                                          Grant Pro (30d)
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={adminBusyId === u.userId}
+                                          onClick={() => handleAdminUserAction(u.userId, u.userEmail, "grant_standard")}
+                                          className="rounded-md bg-[#0284c7] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60"
+                                        >
+                                          Grant Std (30d)
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
-                                </>
-                              );
-                            })()}
-                          </div>
+                                )}
+                              />
+                            );
+                          })()}
                         </>
                       )}
                     </div>

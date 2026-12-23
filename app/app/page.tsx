@@ -74,6 +74,7 @@ export default function WorkspacePage() {
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
   const [editorMode, setEditorMode] = useState<"guided" | "full">("guided");
+  const [previewZoomMode, setPreviewZoomMode] = useState<"fit" | "100">("fit");
   const [proModalFeature, setProModalFeature] =
     useState<ProFeatureKey | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -764,10 +765,10 @@ export default function WorkspacePage() {
       </div>
 
       {/* Main Split-Screen Workspace */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden lg:grid lg:grid-cols-12 print:block print:max-w-none">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] print:block print:max-w-none">
         {/* Left Panel: Editor */}
         <div
-          className={`no-print min-w-0 border-r border-slate-200 bg-slate-50/70 px-3 py-4 sm:px-6 sm:py-5 lg:col-span-5 xl:col-span-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
+          className={`no-print min-w-0 border-r border-slate-200 bg-slate-50/70 px-3 py-4 sm:px-6 sm:py-5 ${mobileTab === "edit" ? "block" : "hidden lg:block"
             }`}
         >
           {editorMode === "guided" ? (
@@ -819,23 +820,51 @@ export default function WorkspacePage() {
 
         {/* Right Panel: Live A4 Preview */}
         <div
-          className={`print-only-container preview-stage-bg px-4 py-6 sm:px-6 lg:col-span-7 xl:col-span-7 ${mobileTab === "preview"
+          className={`print-only-container preview-stage-bg px-4 py-6 sm:px-6 overflow-x-auto ${mobileTab === "preview"
               ? "block"
               : "fixed -left-[9999px] top-0 pointer-events-none opacity-0 lg:static lg:pointer-events-auto lg:opacity-100 lg:block"
             }`}
         >
           <div className="lg:sticky lg:top-20">
-            <div className="no-print mb-3 flex items-center justify-between px-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Live A4 Print / PDF Preview (210mm &times; 297mm)
+            <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Live A4 Preview (210mm &times; 297mm)
               </span>
-              <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
-                {invoice.vatRegistered
-                  ? "SARS 15% VAT Active"
-                  : "Non-VAT Mode"}
-              </span>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[11px] font-medium">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewZoomMode("fit")}
+                    className={`rounded px-2 py-0.5 ${
+                      previewZoomMode === "fit"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Fit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewZoomMode("100")}
+                    className={`rounded px-2 py-0.5 tabular-nums ${
+                      previewZoomMode === "100"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    100%
+                  </button>
+                </div>
+                <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+                  {invoice.vatRegistered
+                    ? "SARS 15% VAT Active"
+                    : "Non-VAT Mode"}
+                </span>
+              </div>
             </div>
-            <InvoicePreview invoice={deferredInvoice} entitlements={entitlements} />
+            <div className={previewZoomMode === "fit" ? "a4-fit-mode" : "a4-full-mode"}>
+              <InvoicePreview invoice={deferredInvoice} entitlements={entitlements} />
+            </div>
           </div>
         </div>
       </main>

@@ -3,20 +3,65 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+
+  /* Unified semantic fintech tokens (Light) */
+  --surface-canvas: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --surface-hover: #f1f5f9;
+  --border-hairline: #e2e8f0;
+  --border-subtle: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #1a73e8;
+}
+
+html[data-theme="dark"] {
+  --surface-canvas: #0b0f17;
+  --surface-card: #111827;
+  --surface-subtle: #182032;
+  --surface-hover: #1f2937;
+  --border-hairline: #1f2937;
+  --border-subtle: #161e2e;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #3b82f6;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
     sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-display), var(--font-inter), ui-sans-serif,
+    system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Single-frame atomic theme swap freeze (prevents ripple during switch) */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+  animation: none !important;
 }
 
 /* Subtle fintech workspace grid for preview stage */
@@ -26,7 +71,7 @@ body {
   background-size: 18px 18px;
 }
 
-/* Responsive A4 preview scaling on smaller viewports */
+/* Responsive A4 preview scaling */
 @media screen and (max-width: 1520px) {
   .invoice-preview-wrapper {
     overflow: hidden;
@@ -37,38 +82,45 @@ body {
   }
 }
 
+.a4-fit-mode .invoice-a4-sheet {
+  zoom: 0.72;
+}
+
 @media screen and (max-width: 640px) {
-  .invoice-a4-sheet {
+  .a4-fit-mode .invoice-a4-sheet {
     zoom: 0.44;
   }
 }
 
 @media screen and (min-width: 641px) and (max-width: 1023px) {
-  .invoice-a4-sheet {
-    zoom: 0.72;
-  }
-}
-
-@media screen and (min-width: 1024px) and (max-width: 1360px) {
-  .invoice-a4-sheet {
+  .a4-fit-mode .invoice-a4-sheet {
     zoom: 0.72;
   }
 }
 
 @media screen and (min-width: 1361px) and (max-width: 1580px) {
-  .invoice-a4-sheet {
+  .a4-fit-mode .invoice-a4-sheet {
     zoom: 0.85;
   }
+}
+
+@media screen and (min-width: 1581px) {
+  .a4-fit-mode .invoice-a4-sheet {
+    zoom: 0.92;
+  }
+}
+
+.a4-full-mode .invoice-a4-sheet {
+  zoom: 1;
 }
 
 /* Exact A4 Print / PDF Export Rules */
 @page {
   size: A4 portrait;
-  margin: 0;
+  margin: 12mm;
 }
 
 @media print {
-
   html,
   body {
     background: #ffffff !important;
@@ -112,111 +164,165 @@ body {
     border: none !important;
     page-break-after: avoid;
   }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }
 
-/* Dashboard Light/Dark Theme Toggle (scoped to .dashboard-dark) */
-.dashboard-dark {
-  background-color: #090d16 !important;
-  color: #f1f5f9 !important;
+/* Dashboard dark theme scoped to .dashboard-shell (landing page stays unaffected) */
+html[data-theme="dark"] .dashboard-shell {
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
 }
 
-.dashboard-dark aside,
-.dashboard-dark header.no-print,
-.dashboard-dark .bg-white:not(.invoice-a4-sheet):not(.invoice-a4-sheet *) {
-  background-color: #0f172a !important;
+html[data-theme="dark"] .dashboard-shell aside,
+html[data-theme="dark"] .dashboard-shell header.no-print,
+html[data-theme="dark"] .dashboard-shell .bg-white:not(.invoice-a4-sheet):not(.invoice-a4-sheet *) {
+  background-color: var(--surface-card);
 }
 
-.dashboard-dark .bg-\[\#f8fafc\]:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-slate-50:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-slate-50\/50:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-slate-50\/70:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-slate-50\/80:not(.invoice-a4-sheet *) {
-  background-color: #162033 !important;
+html[data-theme="dark"] .dashboard-shell .bg-\[\#f8fafc\]:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-slate-50:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-slate-50\/50:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-slate-50\/70:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-slate-50\/80:not(.invoice-a4-sheet *) {
+  background-color: var(--surface-subtle);
 }
 
-.dashboard-dark .bg-slate-100:not(.invoice-a4-sheet *) {
-  background-color: #1e293b !important;
+html[data-theme="dark"] .dashboard-shell .bg-slate-100:not(.invoice-a4-sheet *) {
+  background-color: #1e293b;
 }
 
-.dashboard-dark .border-slate-200:not(.invoice-a4-sheet):not(.invoice-a4-sheet *),
-.dashboard-dark .border-slate-100:not(.invoice-a4-sheet *) {
-  border-color: #1e293b !important;
+html[data-theme="dark"] .dashboard-shell .border-slate-200:not(.invoice-a4-sheet):not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .border-slate-100:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html[data-theme="dark"] .dashboard-shell .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-hairline);
 }
 
-.dashboard-dark .text-slate-900:not(.invoice-a4-sheet *),
-.dashboard-dark .text-slate-800:not(.invoice-a4-sheet *) {
-  color: #f8fafc !important;
+html[data-theme="dark"] .dashboard-shell .text-slate-900:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-slate-800:not(.invoice-a4-sheet *) {
+  color: var(--text-primary);
 }
 
-.dashboard-dark .text-slate-700:not(.invoice-a4-sheet *),
-.dashboard-dark .text-slate-600:not(.invoice-a4-sheet *) {
-  color: #cbd5e1 !important;
+html[data-theme="dark"] .dashboard-shell .text-slate-700:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-slate-600:not(.invoice-a4-sheet *) {
+  color: var(--text-secondary);
 }
 
-.dashboard-dark .text-slate-500:not(.invoice-a4-sheet *),
-.dashboard-dark .text-slate-400:not(.invoice-a4-sheet *) {
-  color: #94a3b8 !important;
+html[data-theme="dark"] .dashboard-shell .text-slate-500:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-slate-400:not(.invoice-a4-sheet *) {
+  color: var(--text-muted);
 }
 
-.dashboard-dark input:not(.invoice-a4-sheet *),
-.dashboard-dark select:not(.invoice-a4-sheet *),
-.dashboard-dark textarea:not(.invoice-a4-sheet *) {
-  background-color: #0b1220 !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+html[data-theme="dark"] .dashboard-shell input:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell select:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell textarea:not(.invoice-a4-sheet *) {
+  background-color: #0b1220;
+  border-color: #334155;
+  color: #f8fafc;
 }
 
-.dashboard-dark input:not(.invoice-a4-sheet *)::placeholder,
-.dashboard-dark textarea:not(.invoice-a4-sheet *)::placeholder {
-  color: #64748b !important;
+html[data-theme="dark"] .dashboard-shell input:not(.invoice-a4-sheet *)::placeholder,
+html[data-theme="dark"] .dashboard-shell textarea:not(.invoice-a4-sheet *)::placeholder {
+  color: #64748b;
 }
 
-.dashboard-dark .hover\:bg-slate-50:not(.invoice-a4-sheet *):hover,
-.dashboard-dark .hover\:bg-slate-100:not(.invoice-a4-sheet *):hover,
-.dashboard-dark .hover\:bg-slate-200:not(.invoice-a4-sheet *):hover {
-  background-color: #1e293b !important;
+html[data-theme="dark"] .dashboard-shell .hover\:bg-slate-50:not(.invoice-a4-sheet *):hover,
+html[data-theme="dark"] .dashboard-shell .hover\:bg-slate-100:not(.invoice-a4-sheet *):hover,
+html[data-theme="dark"] .dashboard-shell .hover\:bg-slate-200:not(.invoice-a4-sheet *):hover {
+  background-color: var(--surface-hover);
 }
 
-.dashboard-dark .bg-rose-50\/40:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-rose-50\/70:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-emerald-50\/40:not(.invoice-a4-sheet *),
-.dashboard-dark .bg-emerald-50\/70:not(.invoice-a4-sheet *) {
-  background-color: #0f172a !important;
+html[data-theme="dark"] .dashboard-shell .bg-rose-50:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-rose-50\/40:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-rose-50\/70:not(.invoice-a4-sheet *) {
+  background-color: rgba(225, 29, 72, 0.14);
 }
 
-.dashboard-dark .bg-rose-50:not(.invoice-a4-sheet *) {
-  background-color: rgba(225, 29, 72, 0.14) !important;
+html[data-theme="dark"] .dashboard-shell .hover\:bg-rose-100:not(.invoice-a4-sheet *):hover {
+  background-color: rgba(225, 29, 72, 0.24);
 }
 
-.dashboard-dark .hover\:bg-rose-100:not(.invoice-a4-sheet *):hover {
-  background-color: rgba(225, 29, 72, 0.24) !important;
+html[data-theme="dark"] .dashboard-shell .bg-emerald-50:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-emerald-50\/40:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-emerald-50\/70:not(.invoice-a4-sheet *) {
+  background-color: rgba(16, 185, 129, 0.14);
 }
 
-.dashboard-dark .bg-sky-50:not(.invoice-a4-sheet *) {
-  background-color: rgba(2, 132, 199, 0.15) !important;
+html[data-theme="dark"] .dashboard-shell .bg-sky-50:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .bg-sky-50\/50:not(.invoice-a4-sheet *) {
+  background-color: rgba(2, 132, 199, 0.15);
 }
 
-.dashboard-dark .bg-amber-50:not(.invoice-a4-sheet *) {
-  background-color: rgba(217, 119, 6, 0.15) !important;
+html[data-theme="dark"] .dashboard-shell .bg-amber-50:not(.invoice-a4-sheet *) {
+  background-color: rgba(217, 119, 6, 0.15);
 }
 
-.dashboard-dark .border-rose-200:not(.invoice-a4-sheet *),
-.dashboard-dark .border-emerald-200:not(.invoice-a4-sheet *) {
-  border-color: #1e293b !important;
+html[data-theme="dark"] .dashboard-shell .border-rose-200:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .border-emerald-200:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .border-sky-200:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .border-amber-200:not(.invoice-a4-sheet *) {
+  border-color: var(--border-hairline);
 }
 
-.dashboard-dark .text-rose-700:not(.invoice-a4-sheet *),
-.dashboard-dark .text-rose-600:not(.invoice-a4-sheet *) {
-  color: #fb7185 !important;
+html[data-theme="dark"] .dashboard-shell .text-rose-700:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-rose-600:not(.invoice-a4-sheet *) {
+  color: #fb7185;
 }
 
-.dashboard-dark .text-\[\#065f46\]:not(.invoice-a4-sheet *),
-.dashboard-dark .text-emerald-700:not(.invoice-a4-sheet *) {
-  color: #34d399 !important;
+html[data-theme="dark"] .dashboard-shell .text-\[\#065f46\]:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-emerald-700:not(.invoice-a4-sheet *) {
+  color: #34d399;
+}
+
+html[data-theme="dark"] .dashboard-shell .text-\[\#0369a1\]:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-sky-700:not(.invoice-a4-sheet *) {
+  color: #38bdf8;
+}
+
+html[data-theme="dark"] .dashboard-shell .text-amber-700:not(.invoice-a4-sheet *),
+html[data-theme="dark"] .dashboard-shell .text-amber-800:not(.invoice-a4-sheet *) {
+  color: #fbbf24;
+}
+
+/* StatusPill dark-mode legible text */
+html[data-theme="dark"] .status-pill-sent,
+html[data-theme="dark"] .status-pill-standard {
+  color: #7dd3fc;
+}
+
+html[data-theme="dark"] .status-pill-approved,
+html[data-theme="dark"] .status-pill-paid,
+html[data-theme="dark"] .status-pill-pro {
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .status-pill-overdue,
+html[data-theme="dark"] .status-pill-canceled {
+  color: #fda4af;
+}
+
+html[data-theme="dark"] .status-pill-deposit-due,
+html[data-theme="dark"] .status-pill-pending-verification,
+html[data-theme="dark"] .status-pill-expired {
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .status-pill-partially-paid,
+html[data-theme="dark"] .status-pill-pro-trial {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .status-pill-owner {
+  background-color: #f1f5f9;
+  color: #0f172a;
 }
 
 /* Keep A4 invoice/quote paper preview crisp white even in dark mode */
-.dashboard-dark .invoice-a4-sheet {
+html[data-theme="dark"] .invoice-a4-sheet {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
@@ -227,7 +333,6 @@ body {
     opacity: 0;
     transform: translateX(22px);
   }
-
   to {
     opacity: 1;
     transform: translateX(0);
@@ -238,7 +343,6 @@ body {
   from {
     transform: scaleX(0);
   }
-
   to {
     transform: scaleX(1);
   }
@@ -248,7 +352,6 @@ body {
   from {
     transform: translateX(0);
   }
-
   to {
     transform: translateX(-50%);
   }
@@ -274,7 +377,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .animate-doc-slide,
   .animate-pill-progress,
   .animate-marquee {
@@ -287,7 +389,6 @@ body {
     box-shadow: inset 0 3px 0 0 rgba(2, 132, 199, 0.7);
     background-color: rgba(224, 242, 254, 0.35);
   }
-
   100% {
     box-shadow: inset 0 3px 0 0 rgba(2, 132, 199, 0);
   }

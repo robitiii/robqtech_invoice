@@ -855,7 +855,7 @@ export function InvoiceEditor({
                             quantity: parseFloat(e.target.value) || 0,
                           })
                         }
-                        className={`${inputClass} font-mono`}
+                        className={`${inputClass} font-mono tabular-nums`}
                       />
                     </div>
                     <div>
@@ -870,7 +870,7 @@ export function InvoiceEditor({
                             unitRate: parseFloat(e.target.value) || 0,
                           })
                         }
-                        className={`${inputClass} font-mono`}
+                        className={`${inputClass} font-mono tabular-nums`}
                       />
                     </div>
                   </div>
@@ -878,7 +878,7 @@ export function InvoiceEditor({
                     <span className="text-[11px] font-medium text-slate-500">
                       Total
                     </span>
-                    <span className="font-mono text-sm font-bold text-slate-900">
+                    <span className="font-mono text-sm font-bold tabular-nums text-slate-900">
                       {formatCurrency(lineTotal, invoice.currency)}
                     </span>
                   </div>
