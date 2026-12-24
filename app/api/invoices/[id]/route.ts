@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
-import { Invoice } from "@/types/invoice";
+import { hydrateInvoiceLogo } from "@/lib/logo-store";
+import { BusinessProfile, Invoice } from "@/types/invoice";
 
 export async function GET(
   _req: NextRequest,
@@ -17,10 +18,12 @@ export async function GET(
   const sql = getSql();
 
   const rows = await sql`
-    SELECT payload_json, issued_at, snapshot_hash, amount_paid_cents,
-           source_quote_id, credit_for_invoice_id, template_key
-    FROM invoices
-    WHERE id = ${id} AND user_id = ${userId}
+    SELECT i.payload_json, i.issued_at, i.snapshot_hash, i.amount_paid_cents,
+           i.source_quote_id, i.credit_for_invoice_id, i.template_key,
+           bp.profile_json->>'logoDataUrl' AS profile_logo_url
+    FROM invoices i
+    LEFT JOIN business_profiles bp ON bp.user_id = i.user_id
+    WHERE i.id = ${id} AND i.user_id = ${userId}
     LIMIT 1
   `;
 
@@ -52,7 +55,10 @@ export async function GET(
     `,
   ]);
 
-  const rawInvoice = row.payload_json as Invoice;
+  const rawInvoice = hydrateInvoiceLogo(
+    row.payload_json as Invoice,
+    row.profile_logo_url ? (String(row.profile_logo_url) as BusinessProfile["logoDataUrl"]) : null
+  );
   const invoice: Invoice = {
     ...rawInvoice,
     issuedAt: row.issued_at ? String(row.issued_at) : rawInvoice.issuedAt ?? null,

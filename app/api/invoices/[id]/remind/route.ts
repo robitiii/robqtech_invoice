@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
+import { consumeEmailQuota, refundEmailQuota } from "@/lib/email-quota";
 import { getUserEntitlements } from "@/lib/entitlements";
 import { sendInvoiceReminderEmail } from "@/lib/reminder-email";
 import { Invoice } from "@/types/invoice";
@@ -43,6 +44,17 @@ export async function POST(
   const invoice = rows[0].payload_json as Invoice;
   const nextCount = Number(rows[0].reminder_count ?? 0) + 1;
 
+  const quota = await consumeEmailQuota(userId);
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        code: "EMAIL_QUOTA_EXCEEDED",
+        error: `Monthly email fair-use limit reached (${quota.limit}/month). Use WhatsApp sharing or wait until next month.`,
+      },
+      { status: 429 }
+    );
+  }
+
   const sent = await sendInvoiceReminderEmail({
     invoice,
     origin: req.nextUrl.origin,
@@ -50,6 +62,7 @@ export async function POST(
   });
 
   if (!sent.ok) {
+    await refundEmailQuota(userId);
     return NextResponse.json(
       { error: sent.error ?? "Failed to send reminder email" },
       { status: 400 }

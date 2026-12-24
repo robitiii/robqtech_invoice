@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
 import { nextDocumentNumber } from "@/lib/document-sequences";
 import { calculateInvoiceTotalsCents } from "@/lib/invoice-utils";
+import { stripInlineLogo } from "@/lib/logo-store";
 import { computeSnapshotHash } from "@/lib/snapshots";
 import { Invoice } from "@/types/invoice";
 
@@ -58,7 +59,7 @@ export async function POST(
   const nowIso = new Date().toISOString();
   const issueDate = nowIso.slice(0, 10);
 
-  const creditNote: Invoice = {
+  const creditNote: Invoice = stripInlineLogo({
     ...original,
     id: cnId,
     documentType: "CREDIT_NOTE",
@@ -74,7 +75,7 @@ export async function POST(
     creditReason: reason,
     issuedAt: nowIso,
     updatedAt: nowIso,
-  };
+  });
 
   const totalsCents = calculateInvoiceTotalsCents(creditNote);
   const snapshotHash = computeSnapshotHash(creditNote);

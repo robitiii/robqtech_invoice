@@ -13,6 +13,12 @@ import {
   formatDisplayDate,
   getDocumentHeading,
 } from "@/lib/invoice-utils";
+import { consumeEmailQuota, refundEmailQuota } from "@/lib/email-quota";
+import {
+  hydrateInvoiceLogo,
+  stripInlineLogo,
+  syncProfileLogoIfPresent,
+} from "@/lib/logo-store";
 import { computeSnapshotHash } from "@/lib/snapshots";
 import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import {
@@ -101,10 +107,17 @@ export async function POST(req: NextRequest) {
         : computeSnapshotHash(sentInvoice);
     sentInvoice.snapshotHash = snapshotHash;
 
-    const totalsCents = calculateInvoiceTotalsCents(sentInvoice);
-    const totals = calculateInvoiceTotals(sentInvoice);
+    const syncedLogo = await syncProfileLogoIfPresent(
+      userId,
+      sentInvoice.sender.logoDataUrl,
+      entitlements.plan === "PRO"
+    );
+    const dbInvoice = stripInlineLogo(sentInvoice);
+
+    const totalsCents = calculateInvoiceTotalsCents(dbInvoice);
+    const totals = calculateInvoiceTotals(dbInvoice);
     const totalCents = totalsCents.totalCents;
-    const payload = JSON.stringify(sentInvoice);
+    const payload = JSON.stringify(dbInvoice);
     const dueDate = sentInvoice.dueDate || null;
     const cachedPdfKey = `pdf/${userId}/${invoiceId}/${snapshotHash.slice(0, 12)}.pdf`;
 
@@ -168,8 +181,14 @@ export async function POST(req: NextRequest) {
     // Optional Resend email delivery when RESEND_API_KEY is configured
     let emailSent = false;
     let emailError: string | null = null;
+    let emailQuotaExceeded = false;
     const resendKey = process.env.RESEND_API_KEY;
     if (resendKey && sentInvoice.client.email) {
+      const quota = await consumeEmailQuota(userId);
+      if (!quota.allowed) {
+        emailQuotaExceeded = true;
+        emailError = `Monthly email fair-use limit reached (${quota.limit}/month). Your hosted link is saved and ready to share on WhatsApp.`;
+      } else {
       const heading = getDocumentHeading(
         sentInvoice.documentType,
         sentInvoice.vatRegistered
@@ -259,19 +278,25 @@ export async function POST(req: NextRequest) {
       });
       emailSent = emailRes.ok;
       if (!emailRes.ok) {
+        await refundEmailQuota(userId);
         const errBody = await emailRes.text().catch(() => "");
         console.warn("Resend email error:", emailRes.status, errBody);
         emailError =
           "Email delivery could not be completed. Please reach out to the RobQTech team at https://robqtech.co.za/ticket for assistance.";
+      }
       }
     }
 
     return NextResponse.json(
       {
         ok: true,
-        invoice: sentInvoice,
+        invoice: hydrateInvoiceLogo(
+          dbInvoice,
+          syncedLogo ?? sentInvoice.sender.logoDataUrl
+        ),
         shareUrl,
         emailSent,
+        emailQuotaExceeded,
         emailError,
       },
       { status: 200 }

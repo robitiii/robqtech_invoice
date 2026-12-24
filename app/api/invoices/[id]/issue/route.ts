@@ -6,6 +6,7 @@ import {
   sequenceKindForDocumentType,
 } from "@/lib/document-sequences";
 import { calculateInvoiceTotalsCents } from "@/lib/invoice-utils";
+import { stripInlineLogo } from "@/lib/logo-store";
 import { computeSnapshotHash } from "@/lib/snapshots";
 import { Invoice } from "@/types/invoice";
 
@@ -63,13 +64,13 @@ export async function POST(
   const seqNumber = await nextDocumentNumber(userId, docKind);
   const nowIso = new Date().toISOString();
 
-  const issuedInvoice: Invoice = {
+  const issuedInvoice: Invoice = stripInlineLogo({
     ...draft,
     documentNumber: seqNumber,
     status: draft.status === "DRAFT" ? "SENT" : draft.status,
     issuedAt: nowIso,
     updatedAt: nowIso,
-  };
+  });
 
   const totalsCents = calculateInvoiceTotalsCents(issuedInvoice);
   const snapshotHash = computeSnapshotHash(issuedInvoice);

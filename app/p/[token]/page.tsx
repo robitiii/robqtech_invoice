@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ensureSchema, getSql } from "@/lib/db";
 import { getUserEntitlements } from "@/lib/entitlements";
 import { calculateInvoiceTotals, formatCurrency } from "@/lib/invoice-utils";
+import { hydrateInvoiceLogo } from "@/lib/logo-store";
 import { resolvePortalHost } from "@/lib/portal-host";
 import { HostedInvoiceActions } from "@/components/HostedInvoiceActions";
 import { InvoicePreview } from "@/components/InvoicePreview";
@@ -36,18 +37,22 @@ async function PublicPortalContent({
   const rows =
     resolution.kind === "custom"
       ? await sql`
-          SELECT id, user_id, document_type, payload_json, payment_link_url,
-                 approved_at, approved_by, converted_invoice_id, snapshot_hash
-          FROM invoices
-          WHERE user_id = ${resolution.ownerId}
-            AND (public_token = ${token} OR id = ${token})
+          SELECT i.id, i.user_id, i.document_type, i.payload_json, i.payment_link_url,
+                 i.approved_at, i.approved_by, i.converted_invoice_id, i.snapshot_hash,
+                 bp.profile_json->>'logoDataUrl' AS profile_logo_url
+          FROM invoices i
+          LEFT JOIN business_profiles bp ON bp.user_id = i.user_id
+          WHERE i.user_id = ${resolution.ownerId}
+            AND (i.public_token = ${token} OR i.id = ${token})
           LIMIT 1
         `
       : await sql`
-          SELECT id, user_id, document_type, payload_json, payment_link_url,
-                 approved_at, approved_by, converted_invoice_id, snapshot_hash
-          FROM invoices
-          WHERE public_token = ${token} OR id = ${token}
+          SELECT i.id, i.user_id, i.document_type, i.payload_json, i.payment_link_url,
+                 i.approved_at, i.approved_by, i.converted_invoice_id, i.snapshot_hash,
+                 bp.profile_json->>'logoDataUrl' AS profile_logo_url
+          FROM invoices i
+          LEFT JOIN business_profiles bp ON bp.user_id = i.user_id
+          WHERE i.public_token = ${token} OR i.id = ${token}
           LIMIT 1
         `;
 
@@ -71,7 +76,10 @@ async function PublicPortalContent({
   const row = rows[0];
   const invoiceId = String(row.id);
   const ownerId = String(row.user_id);
-  const invoice = row.payload_json as Invoice;
+  const invoice = hydrateInvoiceLogo(
+    row.payload_json as Invoice,
+    row.profile_logo_url ? String(row.profile_logo_url) : null
+  );
 
   const [entitlements, acceptRows] = await Promise.all([
     getUserEntitlements(ownerId),

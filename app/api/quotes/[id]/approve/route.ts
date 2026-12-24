@@ -12,6 +12,7 @@ import {
   getDocumentHeading,
   splitTotalByPercentages,
 } from "@/lib/invoice-utils";
+import { stripInlineLogo } from "@/lib/logo-store";
 import {
   checkRateLimit,
   escapeHtml,
@@ -285,7 +286,7 @@ export async function POST(
         ]
       : quote.items;
 
-    const newInvoice: Invoice = {
+    const newInvoice: Invoice = stripInlineLogo({
       ...quote,
       id: newInvoiceId,
       documentType: quote.vatRegistered ? "TAX_INVOICE" : "INVOICE",
@@ -311,7 +312,7 @@ export async function POST(
         : undefined,
       issuedAt: nowIso,
       updatedAt: nowIso,
-    };
+    });
 
     const invSnapshotHash = computeSnapshotHash(newInvoice);
     newInvoice.snapshotHash = invSnapshotHash;

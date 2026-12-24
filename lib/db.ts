@@ -263,6 +263,16 @@ export async function ensureSchema(): Promise<void> {
           PRIMARY KEY (user_id, doc_kind, seq_year)
         )
       `,
+      // Monthly outbound email fair-use quota (300/mo per Pro account)
+      tx`
+        CREATE TABLE IF NOT EXISTS email_usage_monthly (
+          user_id TEXT NOT NULL,
+          usage_month TEXT NOT NULL,
+          sent_count INT NOT NULL DEFAULT 0,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, usage_month)
+        )
+      `,
     ]);
     schemaInitialized = true;
   })().catch((err) => {

@@ -1,4 +1,4 @@
-// @ts-expect-error Generated at build time by `opennextjs-cloudflare build`
+// @ts-ignore -- Generated at build time by `opennextjs-cloudflare build` (absent on clean Vercel checkouts)
 import openNextWorker from "../.open-next/worker.js";
 
 interface WorkerExecutionContext {

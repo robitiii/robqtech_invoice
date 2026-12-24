@@ -1,5 +1,6 @@
 import { connection, NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
+import { consumeEmailQuota, refundEmailQuota } from "@/lib/email-quota";
 import { sendInvoiceReminderEmail } from "@/lib/reminder-email";
 import { sendPreBillingReminderEmail } from "@/lib/subscription-email";
 import { Invoice } from "@/types/invoice";
@@ -62,6 +63,12 @@ export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
 
   for (const row of candidates) {
+    const rowUserId = String(row.user_id);
+    const quota = await consumeEmailQuota(rowUserId);
+    if (!quota.allowed) {
+      continue;
+    }
+
     const invoice = row.payload_json as Invoice;
     const nextCount = Number(row.reminder_count ?? 0) + 1;
 
@@ -70,6 +77,10 @@ export async function GET(req: NextRequest) {
       origin,
       reminderNumber: nextCount,
     });
+
+    if (!result.ok) {
+      await refundEmailQuota(rowUserId);
+    }
 
     if (result.ok) {
       remindersSent += 1;
