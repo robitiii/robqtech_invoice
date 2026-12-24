@@ -371,8 +371,8 @@ export function DashboardClient({
         if (entData.isAdmin) {
           setAdminLoading(true);
           fetch("/api/admin/overview")
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d: AdminOverviewData | null) => {
+            .then((r) => (r.ok ? (r.json() as Promise<AdminOverviewData>) : null))
+            .then((d) => {
               if (d) setAdminData(d);
             })
             .catch(() => {})
@@ -405,8 +405,8 @@ export function DashboardClient({
       if (entitlements?.isAdmin) {
         setAdminLoading(true);
         fetch("/api/admin/overview")
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d: AdminOverviewData | null) => {
+          .then((r) => (r.ok ? (r.json() as Promise<AdminOverviewData>) : null))
+          .then((d) => {
             if (d) setAdminData(d);
           })
           .catch(() => {})
@@ -423,8 +423,8 @@ export function DashboardClient({
       return;
     }
     fetch("/api/keys")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((k: { keys?: ApiKeyRow[] } | null) => {
+      .then((r) => (r.ok ? (r.json() as Promise<{ keys?: ApiKeyRow[] }>) : null))
+      .then((k) => {
         if (k?.keys) setKeys(k.keys);
       })
       .catch(() => {});

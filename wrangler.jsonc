@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "robqtech-billing",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "triggers": {
+    "crons": ["0 7 * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "placement": {
+    "mode": "smart"
+  }
+  // Optional scale bindings (kept disabled so Cloudflare Workers Free works with $0 / no card):
+  // To enable R2 immutable PDF caching ($0 egress, requires card on file for R2 free tier):
+  // "r2_buckets": [
+  //   { "binding": "PDF_BUCKET", "bucket_name": "robqtech-billing-pdfs" }
+  // ],
+  // To enable server-side headless Chromium A4 PDF rendering:
+  // "browser": { "binding": "BROWSER" }
+}

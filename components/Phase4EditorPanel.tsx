@@ -60,8 +60,10 @@ export function Phase4EditorPanel({
     if (!isSignedIn) return;
     let active = true;
     fetch("/api/presets")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { presets?: ContentPreset[] } | null) => {
+      .then((r) =>
+        r.ok ? (r.json() as Promise<{ presets?: ContentPreset[] }>) : null
+      )
+      .then((data) => {
         if (active && data?.presets) setPresets(data.presets);
       })
       .catch(() => {});

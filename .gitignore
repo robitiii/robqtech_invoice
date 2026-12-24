@@ -48,3 +48,8 @@ next-env.d.ts
 my-video/
 videos/
 scratch/
+
+# cloudflare / opennext
+.open-next/
+.wrangler/
+.dev.vars

@@ -1,0 +1,30 @@
+name: Cloudflare Workers Staging Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - perf-redesign-cloudflare
+
+jobs:
+  build-and-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Build OpenNext Cloudflare Worker
+        run: npm run cf:build
+
+      - name: Wrangler dry-run bundle check
+        run: npm run cf:dry-run
