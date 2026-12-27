@@ -7,6 +7,7 @@ import {
   centsToRands,
   splitTotalByPercentages,
 } from "@/lib/invoice-utils";
+import { stripInlineLogo } from "@/lib/logo-store";
 import { computeSnapshotHash } from "@/lib/snapshots";
 import { Invoice, PaymentScheduleRow } from "@/types/invoice";
 
@@ -358,7 +359,7 @@ async function buildMilestoneInvoice(params: {
       ]
     : params.quote.items;
 
-  const inv: Invoice = {
+  const inv: Invoice = stripInlineLogo({
     ...params.quote,
     id: invId,
     documentType: params.quote.vatRegistered ? "TAX_INVOICE" : "INVOICE",
@@ -381,7 +382,7 @@ async function buildMilestoneInvoice(params: {
     },
     issuedAt: nowIso,
     updatedAt: nowIso,
-  };
+  });
 
   const snapshotHash = computeSnapshotHash(inv);
   inv.snapshotHash = snapshotHash;

@@ -393,7 +393,11 @@ export function mapInvoiceToDocumentModel(
       email: invoice.sender.email || "",
       phone: invoice.sender.phone || "",
       vatNumber: invoice.sender.vatNumber || "",
-      logoDataUrl: invoice.sender.logoDataUrl ?? null,
+      logoDataUrl:
+        invoice.sender.logoDataUrl &&
+        invoice.sender.logoDataUrl !== "__PROFILE_LOGO__"
+          ? invoice.sender.logoDataUrl
+          : null,
       bankName: invoice.sender.bankName || "",
       accountHolder: invoice.sender.accountHolder || "",
       accountNumber: invoice.sender.accountNumber || "",

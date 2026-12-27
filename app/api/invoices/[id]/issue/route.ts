@@ -6,6 +6,12 @@ import {
   sequenceKindForDocumentType,
 } from "@/lib/document-sequences";
 import { calculateInvoiceTotalsCents } from "@/lib/invoice-utils";
+import {
+  getProfileLogo,
+  hydrateInvoiceLogo,
+  stripInlineLogo,
+  syncProfileLogoIfPresent,
+} from "@/lib/logo-store";
 import { computeSnapshotHash } from "@/lib/snapshots";
 import { Invoice } from "@/types/invoice";
 
@@ -63,13 +69,19 @@ export async function POST(
   const seqNumber = await nextDocumentNumber(userId, docKind);
   const nowIso = new Date().toISOString();
 
-  const issuedInvoice: Invoice = {
+  const syncedLogo = await syncProfileLogoIfPresent(
+    userId,
+    draft.sender,
+    Boolean(draft.sender?.logoDataUrl?.startsWith("data:image/"))
+  );
+
+  const issuedInvoice: Invoice = stripInlineLogo({
     ...draft,
     documentNumber: seqNumber,
     status: draft.status === "DRAFT" ? "SENT" : draft.status,
     issuedAt: nowIso,
     updatedAt: nowIso,
-  };
+  });
 
   const totalsCents = calculateInvoiceTotalsCents(issuedInvoice);
   const snapshotHash = computeSnapshotHash(issuedInvoice);
@@ -99,10 +111,12 @@ export async function POST(
     );
   }
 
+  const responseLogo = syncedLogo ?? (await getProfileLogo(userId));
+
   return NextResponse.json(
     {
       ok: true,
-      invoice: issuedInvoice,
+      invoice: hydrateInvoiceLogo(issuedInvoice, responseLogo),
       documentNumber: seqNumber,
       snapshotHash,
       cachedPdfKey,

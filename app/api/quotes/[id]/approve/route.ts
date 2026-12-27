@@ -12,6 +12,7 @@ import {
   getDocumentHeading,
   splitTotalByPercentages,
 } from "@/lib/invoice-utils";
+import { stripInlineLogo, syncProfileLogoIfPresent } from "@/lib/logo-store";
 import {
   checkRateLimit,
   escapeHtml,
@@ -285,7 +286,11 @@ export async function POST(
         ]
       : quote.items;
 
-    const newInvoice: Invoice = {
+    if (quote.sender?.logoDataUrl?.startsWith("data:image/")) {
+      await syncProfileLogoIfPresent(ownerId, quote.sender, true);
+    }
+
+    const newInvoice: Invoice = stripInlineLogo({
       ...quote,
       id: newInvoiceId,
       documentType: quote.vatRegistered ? "TAX_INVOICE" : "INVOICE",
@@ -311,7 +316,7 @@ export async function POST(
         : undefined,
       issuedAt: nowIso,
       updatedAt: nowIso,
-    };
+    });
 
     const invSnapshotHash = computeSnapshotHash(newInvoice);
     newInvoice.snapshotHash = invSnapshotHash;
@@ -362,14 +367,17 @@ export async function POST(
   }
 
   // Mark Quote as APPROVED & locked
-  const updatedQuote: Invoice = {
+  if (quote.sender?.logoDataUrl?.startsWith("data:image/")) {
+    await syncProfileLogoIfPresent(ownerId, quote.sender, true);
+  }
+  const updatedQuote: Invoice = stripInlineLogo({
     ...quote,
     status: "APPROVED",
     approvedAt: nowIso,
     approvedBy: finalApprover,
     convertedInvoiceId: newInvoiceId,
     snapshotHash,
-  };
+  });
 
   await sql`
     UPDATE invoices

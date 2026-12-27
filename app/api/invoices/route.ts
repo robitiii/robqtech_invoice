@@ -6,6 +6,13 @@ import {
   getUserEntitlements,
 } from "@/lib/entitlements";
 import { calculateInvoiceTotalsCents } from "@/lib/invoice-utils";
+import {
+  PROFILE_LOGO_MARKER,
+  getProfileLogo,
+  hydrateInvoiceLogo,
+  stripInlineLogo,
+  syncProfileLogoIfPresent,
+} from "@/lib/logo-store";
 import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import { sanitizeHttpsUrl } from "@/lib/security";
 import { Invoice, SavedInvoiceSummary } from "@/types/invoice";
@@ -123,9 +130,16 @@ export async function POST(req: NextRequest) {
       updatedAt: new Date().toISOString(),
     };
 
-    const totalsCents = calculateInvoiceTotalsCents(finalInvoice);
+    const syncedLogo = await syncProfileLogoIfPresent(
+      userId,
+      finalInvoice.sender,
+      entitlements.plan === "PRO"
+    );
+    const dbInvoice = stripInlineLogo(finalInvoice);
+
+    const totalsCents = calculateInvoiceTotalsCents(dbInvoice);
     const totalCents = totalsCents.totalCents;
-    const payload = JSON.stringify(finalInvoice);
+    const payload = JSON.stringify(dbInvoice);
     const dueDate = finalInvoice.dueDate || null;
     const templateKey = finalInvoice.templateKey ?? "clean";
     const sourceQuoteId = finalInvoice.sourceQuoteId ?? null;
@@ -183,7 +197,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true, invoice: finalInvoice }, { status: 200 });
+    const responseLogo =
+      syncedLogo ??
+      (finalInvoice.sender.logoDataUrl === PROFILE_LOGO_MARKER
+        ? await getProfileLogo(userId)
+        : finalInvoice.sender.logoDataUrl);
+
+    return NextResponse.json(
+      { ok: true, invoice: hydrateInvoiceLogo(dbInvoice, responseLogo) },
+      { status: 200 }
+    );
   } catch (err) {
     console.error("POST /api/invoices error:", err);
     return NextResponse.json(

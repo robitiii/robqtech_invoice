@@ -14,6 +14,12 @@ import {
   getDocumentHeading,
 } from "@/lib/invoice-utils";
 import { computeSnapshotHash } from "@/lib/snapshots";
+import {
+  getProfileLogo,
+  hydrateInvoiceLogo,
+  stripInlineLogo,
+  syncProfileLogoIfPresent,
+} from "@/lib/logo-store";
 import { applyEntitlementsToInvoice } from "@/lib/plan-guard";
 import {
   escapeHtml,
@@ -95,17 +101,25 @@ export async function POST(req: NextRequest) {
       updatedAt: nowIso,
     };
 
+    const syncedLogo = await syncProfileLogoIfPresent(
+      userId,
+      sentInvoice.sender,
+      entitlements.plan === "PRO"
+    );
+    const dbInvoice = stripInlineLogo(sentInvoice);
+
     const snapshotHash =
       isAlreadyIssued && existingRow?.snapshot_hash
         ? String(existingRow.snapshot_hash)
-        : computeSnapshotHash(sentInvoice);
+        : computeSnapshotHash(dbInvoice);
+    dbInvoice.snapshotHash = snapshotHash;
     sentInvoice.snapshotHash = snapshotHash;
 
-    const totalsCents = calculateInvoiceTotalsCents(sentInvoice);
-    const totals = calculateInvoiceTotals(sentInvoice);
+    const totalsCents = calculateInvoiceTotalsCents(dbInvoice);
+    const totals = calculateInvoiceTotals(dbInvoice);
     const totalCents = totalsCents.totalCents;
-    const payload = JSON.stringify(sentInvoice);
-    const dueDate = sentInvoice.dueDate || null;
+    const payload = JSON.stringify(dbInvoice);
+    const dueDate = dbInvoice.dueDate || null;
     const cachedPdfKey = `pdf/${userId}/${invoiceId}/${snapshotHash.slice(0, 12)}.pdf`;
 
     const upserted = await sql`
@@ -266,10 +280,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const responseLogo = syncedLogo ?? (await getProfileLogo(userId));
+
     return NextResponse.json(
       {
         ok: true,
-        invoice: sentInvoice,
+        invoice: hydrateInvoiceLogo(dbInvoice, responseLogo),
         shareUrl,
         emailSent,
         emailError,

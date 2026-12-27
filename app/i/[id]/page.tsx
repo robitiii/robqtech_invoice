@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ensureSchema, getSql } from "@/lib/db";
 import { getUserEntitlements } from "@/lib/entitlements";
 import { calculateInvoiceTotals, formatCurrency } from "@/lib/invoice-utils";
+import { hydrateInvoiceLogo } from "@/lib/logo-store";
 import { InvoicePreview } from "@/components/InvoicePreview";
 import { HostedInvoiceActions } from "@/components/HostedInvoiceActions";
 import { Invoice } from "@/types/invoice";
@@ -17,10 +18,12 @@ async function HostedInvoiceContent({
   const sql = getSql();
   const [rows, acceptRows] = await Promise.all([
     sql`
-      SELECT user_id, document_type, payload_json, payment_link_url,
-             approved_at, approved_by, converted_invoice_id, snapshot_hash
-      FROM invoices
-      WHERE id = ${id}
+      SELECT i.user_id, i.document_type, i.payload_json, i.payment_link_url,
+             i.approved_at, i.approved_by, i.converted_invoice_id, i.snapshot_hash,
+             bp.profile_json->>'logoDataUrl' AS profile_logo_url
+      FROM invoices i
+      LEFT JOIN business_profiles bp ON bp.user_id = i.user_id
+      WHERE i.id = ${id}
       LIMIT 1
     `,
     sql`
@@ -49,7 +52,10 @@ async function HostedInvoiceContent({
     );
   }
 
-  const invoice = rows[0].payload_json as Invoice;
+  const invoice = hydrateInvoiceLogo(
+    rows[0].payload_json as Invoice,
+    rows[0].profile_logo_url ? String(rows[0].profile_logo_url) : null
+  );
   const ownerId = String(rows[0].user_id);
   const entitlements = await getUserEntitlements(ownerId);
   const canApproveQuote = entitlements.plan === "PRO";
