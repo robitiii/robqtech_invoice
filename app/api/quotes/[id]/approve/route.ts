@@ -423,7 +423,7 @@ export async function POST(
       ownerProfile?.name || quote.sender.name || "RobQTech Billing";
     const fromEmail =
       process.env.RESEND_FROM_EMAIL ||
-      "RobQTech Billing <onboarding@resend.dev>";
+      "RobQTech Billing <accounts@billing.robqtech.co.za>";
 
     const safeApprover = escapeHtml(finalApprover);
     const safeQuoteNo = escapeHtml(quote.documentNumber);

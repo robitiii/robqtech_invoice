@@ -66,7 +66,7 @@ export async function sendInvoiceReminderEmail({
     body: JSON.stringify({
       from:
         process.env.RESEND_FROM_EMAIL ||
-        "RobQTech Billing <onboarding@resend.dev>",
+        "RobQTech Billing <accounts@billing.robqtech.co.za>",
       ...(invoice.sender.email ? { reply_to: invoice.sender.email } : {}),
       to: [invoice.client.email],
       subject: `Payment Reminder: ${heading} ${invoice.documentNumber} (${amountDue} overdue)`,

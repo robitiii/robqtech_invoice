@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({
             from:
               process.env.RESEND_FROM_EMAIL ||
-              "RobQTech Billing <onboarding@resend.dev>",
+              "RobQTech Billing <accounts@billing.robqtech.co.za>",
             to: [ownerEmail],
             subject: `New Client Details Submitted: ${name}`,
             html: `

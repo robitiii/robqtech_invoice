@@ -302,7 +302,7 @@ export async function POST(req: NextRequest) {
   const sql = getSql();
   const resendKey = process.env.RESEND_API_KEY;
   const fromEmail =
-    process.env.RESEND_FROM_EMAIL || "RobQTech Billing <onboarding@resend.dev>";
+    process.env.RESEND_FROM_EMAIL || "RobQTech Billing <accounts@billing.robqtech.co.za>";
 
   // Direct Admin user grant / revoke actions (tracked in payment ledger)
   if (

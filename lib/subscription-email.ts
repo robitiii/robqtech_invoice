@@ -31,7 +31,7 @@ export async function sendSubscriptionWelcomeEmail({
     body: JSON.stringify({
       from:
         process.env.RESEND_FROM_EMAIL ||
-        "RobQTech Billing <onboarding@resend.dev>",
+        "RobQTech Billing <accounts@billing.robqtech.co.za>",
       to: [toEmail],
       subject,
       html: `
@@ -95,7 +95,7 @@ export async function sendPreBillingReminderEmail({
     body: JSON.stringify({
       from:
         process.env.RESEND_FROM_EMAIL ||
-        "RobQTech Billing <onboarding@resend.dev>",
+        "RobQTech Billing <accounts@billing.robqtech.co.za>",
       to: [toEmail],
       subject: `Reminder: Your RobQTech Billing Pro Trial Ends on ${endDateLabel}`,
       html: `
