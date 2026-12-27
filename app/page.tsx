@@ -786,14 +786,34 @@ export default function LandingPage() {
                 RobQTech Solutions
               </a>
             </p>
-            <p>Support: +27 79 174 0427 &middot; South Africa</p>
+            <p>
+              <a
+                href="mailto:robqtech@gmail.com"
+                className="hover:text-slate-950 hover:underline"
+              >
+                robqtech@gmail.com
+              </a>{" "}
+              &middot; +27 79 174 0427 &middot; South Africa
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-5 font-medium text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-medium text-slate-600">
             <Link href="/app" className="hover:text-slate-950">
               Invoice &amp; Quote Tool
             </Link>
             <Link href="/dashboard" className="hover:text-slate-950">
               Dashboard
+            </Link>
+            <Link href="/terms" className="hover:text-slate-950">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-slate-950">
+              Privacy &amp; POPIA
+            </Link>
+            <Link href="/refunds" className="hover:text-slate-950">
+              Refunds
+            </Link>
+            <Link href="/cookies" className="hover:text-slate-950">
+              Cookies
             </Link>
             <a
               href="https://robqtech.co.za/ticket"

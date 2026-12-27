@@ -3887,6 +3887,27 @@ export function DashboardClient({
                               </span>
                             </button>
                           </div>
+                          <p className="text-[11px] leading-relaxed text-slate-500">
+                            By subscribing via PayFast, you agree to our{" "}
+                            <Link
+                              href="/terms"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-950"
+                            >
+                              Terms of Service
+                            </Link>{" "}
+                            and{" "}
+                            <Link
+                              href="/refunds"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-950"
+                            >
+                              Billing &amp; Refund Policy
+                            </Link>
+                            .
+                          </p>
                         </div>
                       )}
 

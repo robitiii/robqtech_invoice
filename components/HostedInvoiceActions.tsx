@@ -364,7 +364,18 @@ export function HostedInvoiceActions({
             />
             <span>
               I accept the scope, pricing, and terms stated in this quotation.
-              A timestamped SHA-256 verification record will be saved.
+              A timestamped SHA-256 audit record (including name, optional
+              email, signature, and IP address) will be stored in accordance
+              with our{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#065f46] underline underline-offset-2"
+              >
+                Privacy Policy
+              </Link>
+              .
             </span>
           </label>
 

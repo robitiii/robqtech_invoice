@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { RobQTechLogo } from "@/components/RobQTechLogo";
 
@@ -13,12 +14,19 @@ export function ClientIntakeForm({ ownerId }: { ownerId: string }) {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [vatNumber, setVatNumber] = useState("");
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!acceptedPrivacy) {
+      setError(
+        "Please confirm the privacy notice before submitting your billing details."
+      );
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -149,6 +157,39 @@ export function ClientIntakeForm({ ownerId }: { ownerId: string }) {
                 className={`${inputClass} font-mono`}
               />
             </div>
+
+            <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+              <input
+                type="checkbox"
+                required
+                checked={acceptedPrivacy}
+                onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-[#0284c7] focus:ring-[#0284c7]"
+              />
+              <span>
+                I consent to sharing these details with my supplier for
+                quotation and invoicing purposes, and acknowledge RobQTech
+                Billing&apos;s{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#0284c7] underline underline-offset-2"
+                >
+                  Privacy Policy (POPIA)
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#0284c7] underline underline-offset-2"
+                >
+                  Terms of Service
+                </Link>
+                .
+              </span>
+            </label>
 
             <button
               type="submit"
