@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useState } from "react";
+import Link from "next/link";
 import { Show, SignInButton } from "@clerk/nextjs";
 import {
   ArrowRight,
@@ -439,7 +440,24 @@ export function ProModal({
           </Suspense>
 
           <span className="text-[11px] text-slate-500">
-            Cancel anytime &bull; ZAR pricing
+            Cancel anytime &bull; ZAR pricing &bull;{" "}
+            <Link
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-slate-800"
+            >
+              Terms
+            </Link>{" "}
+            &bull;{" "}
+            <Link
+              href="/refunds"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-slate-800"
+            >
+              Refund Policy
+            </Link>
           </span>
         </div>
       </div>
