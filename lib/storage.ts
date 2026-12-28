@@ -4,27 +4,34 @@ import { createBlankInvoice, todayISO } from "./invoice-utils";
 const DRAFT_STORAGE_KEY = "robqtech_billing_draft_v1";
 const BANNER_DISMISSED_KEY = "robqtech_billing_banner_dismissed_v1";
 
+export function draftKeyForScope(scopeId?: string | null): string {
+  const cleaned = (scopeId ?? "").trim();
+  return cleaned ? `${DRAFT_STORAGE_KEY}_${cleaned}` : DRAFT_STORAGE_KEY;
+}
+
 export interface StorageAdapter {
-  loadDraft(): Promise<Invoice>;
-  saveDraft(invoice: Invoice): Promise<void>;
-  clearDraft(): Promise<void>;
+  loadDraft(scopeId?: string | null): Promise<Invoice>;
+  saveDraft(invoice: Invoice, scopeId?: string | null): Promise<void>;
+  clearDraft(scopeId?: string | null): Promise<void>;
 }
 
 /**
- * LocalStorage implementation for zero-friction guest persistence.
- * Swap or compose with a FirestoreAdapter once user signs in.
+ * LocalStorage implementation scoped per signed-in user (or guest key when
+ * signed out) so switching accounts in the same browser never leaks another
+ * account's invoice ID or client details across sessions.
  */
 export const localStorageAdapter: StorageAdapter = {
-  async loadDraft(): Promise<Invoice> {
+  async loadDraft(scopeId?: string | null): Promise<Invoice> {
     if (typeof window === "undefined") {
       return createBlankInvoice("2026-01-15");
     }
+    const key = draftKeyForScope(scopeId);
     try {
-      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      const raw = window.localStorage.getItem(key);
       if (!raw) return createBlankInvoice(todayISO());
       const parsed = JSON.parse(raw) as Partial<Invoice>;
       if (parsed?.sender?.name === "Cape Craft Digital (Pty) Ltd") {
-        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        window.localStorage.removeItem(key);
         return createBlankInvoice(todayISO());
       }
       const fallback = createBlankInvoice(todayISO());
@@ -43,23 +50,25 @@ export const localStorageAdapter: StorageAdapter = {
     }
   },
 
-  async saveDraft(invoice: Invoice): Promise<void> {
+  async saveDraft(invoice: Invoice, scopeId?: string | null): Promise<void> {
     if (typeof window === "undefined") return;
+    const key = draftKeyForScope(scopeId);
     try {
       const payload: Invoice = {
         ...invoice,
         updatedAt: new Date().toISOString(),
       };
-      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(key, JSON.stringify(payload));
     } catch {
       // Ignore quota errors (e.g. oversized base64 logo)
     }
   },
 
-  async clearDraft(): Promise<void> {
+  async clearDraft(scopeId?: string | null): Promise<void> {
     if (typeof window === "undefined") return;
+    const key = draftKeyForScope(scopeId);
     try {
-      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      window.localStorage.removeItem(key);
     } catch {
       // No-op
     }

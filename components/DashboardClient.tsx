@@ -750,12 +750,13 @@ export function DashboardClient({
         body: JSON.stringify({ invoice: inv }),
       });
       const data = (await res.json()) as {
+        code?: string;
         emailSent?: boolean;
         emailError?: string;
         error?: string;
       };
       if (!res.ok) {
-        if (res.status === 403) {
+        if (res.status === 403 && data.code === "PRO_REQUIRED") {
           setProModalFeature("SEND_TO_CLIENT");
           return;
         }
@@ -841,11 +842,12 @@ export function DashboardClient({
     try {
       const res = await fetch(`/api/invoices/${id}/remind`, { method: "POST" });
       const data = (await res.json()) as {
+        code?: string;
         reminderCount?: number;
         error?: string;
       };
       if (!res.ok) {
-        if (res.status === 403) {
+        if (res.status === 403 && data.code === "PRO_REQUIRED") {
           setProModalFeature("SEND_TO_CLIENT");
           return;
         }
@@ -883,9 +885,17 @@ export function DashboardClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: newKeyName || "External Platform Key" }),
     });
-    const data = (await res.json()) as { apiKey?: string; error?: string };
+    const data = (await res.json()) as {
+      code?: string;
+      apiKey?: string;
+      error?: string;
+    };
     if (!res.ok || !data.apiKey) {
-      setProModalFeature("SEND_TO_CLIENT");
+      if (res.status === 403 && data.code === "PRO_REQUIRED") {
+        setProModalFeature("SEND_TO_CLIENT");
+        return;
+      }
+      showToast(data.error ?? "Unable to create API key.");
       return;
     }
     setNewKeyValue(data.apiKey);

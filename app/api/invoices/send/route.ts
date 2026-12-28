@@ -169,7 +169,10 @@ export async function POST(req: NextRequest) {
 
     if (upserted.length === 0) {
       return NextResponse.json(
-        { error: "Forbidden: invoice ID belongs to another account." },
+        {
+          code: "INVOICE_OWNERSHIP_CONFLICT",
+          error: "Forbidden: invoice ID belongs to another account.",
+        },
         { status: 403 }
       );
     }

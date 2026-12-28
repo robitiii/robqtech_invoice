@@ -69,7 +69,8 @@ import {
 } from "@/types/invoice";
 
 export default function WorkspacePage() {
-  const { isSignedIn, isLoaded: userLoaded } = useUser();
+  const { isSignedIn, isLoaded: userLoaded, user } = useUser();
+  const draftScope = isSignedIn ? user?.id ?? null : null;
 
   const [invoice, setInvoice] = useState<Invoice>(() =>
     createBlankInvoice("2026-01-15")
@@ -104,13 +105,17 @@ export default function WorkspacePage() {
   const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profileSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedSenderRef = useRef<string>("");
+  const loadedScopeRef = useRef<string | undefined>(undefined);
 
-  // Load persisted local draft on mount
+  // Load persisted local draft scoped per signed-in account (or guest)
   useEffect(() => {
+    if (!userLoaded) return;
+    const scopeKey = draftScope ?? "guest";
     let active = true;
     async function init() {
-      const saved = await localStorageAdapter.loadDraft();
+      const saved = await localStorageAdapter.loadDraft(draftScope);
       if (!active) return;
+      loadedScopeRef.current = scopeKey;
       setInvoice(saved);
       setBannerDismissed(isBannerDismissed());
       setHydrated(true);
@@ -119,7 +124,7 @@ export default function WorkspacePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [userLoaded, draftScope]);
 
   const refreshEntitlements = useCallback(async () => {
     try {
@@ -342,12 +347,13 @@ export default function WorkspacePage() {
 
   // Debounced auto-save of local draft so typing stays 60fps
   useEffect(() => {
-    if (!hydrated) return;
+    const scopeKey = draftScope ?? "guest";
+    if (!hydrated || !userLoaded || loadedScopeRef.current !== scopeKey) return;
     if (draftSaveTimer.current) {
       clearTimeout(draftSaveTimer.current);
     }
     draftSaveTimer.current = setTimeout(() => {
-      localStorageAdapter.saveDraft(invoice).then(() => {
+      localStorageAdapter.saveDraft(invoice, draftScope).then(() => {
         setLastSavedAt(new Date().toISOString());
       });
     }, 400);
@@ -357,7 +363,7 @@ export default function WorkspacePage() {
         clearTimeout(draftSaveTimer.current);
       }
     };
-  }, [invoice, hydrated]);
+  }, [invoice, hydrated, userLoaded, draftScope]);
 
   // Debounced auto-sync of Business Profile to Postgres for signed-in users
   useEffect(() => {
@@ -485,17 +491,31 @@ export default function WorkspacePage() {
     }
     setSavingCloud(true);
     try {
-      const res = await fetch("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoice }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        invoice?: Invoice;
+      const postSave = async (payloadInvoice: Invoice) => {
+        const res = await fetch("/api/invoices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ invoice: payloadInvoice }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          code?: string;
+          error?: string;
+          invoice?: Invoice;
+        };
+        return { res, data };
       };
+
+      let { res, data } = await postSave(invoice);
+      if (res.status === 403 && data.code === "INVOICE_OWNERSHIP_CONFLICT") {
+        const cloned: Invoice = {
+          ...invoice,
+          id: "draft-default",
+          issuedAt: null,
+          snapshotHash: null,
+        };
+        ({ res, data } = await postSave(cloned));
+      }
       if (res.status === 403 && data.code === "INVOICE_LIMIT_REACHED") {
         setProModalFeature("INVOICE_LIMIT");
         return;
@@ -590,26 +610,46 @@ export default function WorkspacePage() {
   }
 
   async function handleSendToClient() {
-    if (!isSignedIn || !entitlements?.canSendToClient) {
+    if (!isSignedIn) {
+      setProModalFeature("SEND_TO_CLIENT");
+      return;
+    }
+    const effectiveEnt = entitlements ?? (await refreshEntitlements());
+    if (!effectiveEnt?.canSendToClient && !effectiveEnt?.isAdmin) {
       setProModalFeature("SEND_TO_CLIENT");
       return;
     }
     setSendingClient(true);
     try {
-      const res = await fetch("/api/invoices/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoice }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        invoice?: Invoice;
-        shareUrl?: string;
-        emailSent?: boolean;
+      const postSend = async (payloadInvoice: Invoice) => {
+        const res = await fetch("/api/invoices/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ invoice: payloadInvoice }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          code?: string;
+          error?: string;
+          invoice?: Invoice;
+          shareUrl?: string;
+          emailSent?: boolean;
+          emailError?: string | null;
+        };
+        return { res, data };
       };
-      if (res.status === 403) {
+
+      let { res, data } = await postSend(invoice);
+      if (res.status === 403 && data.code === "INVOICE_OWNERSHIP_CONFLICT") {
+        const cloned: Invoice = {
+          ...invoice,
+          id: "draft-default",
+          issuedAt: null,
+          snapshotHash: null,
+        };
+        ({ res, data } = await postSend(cloned));
+      }
+      if (res.status === 403 && data.code === "PRO_REQUIRED") {
         setProModalFeature("SEND_TO_CLIENT");
         return;
       }
@@ -620,9 +660,11 @@ export default function WorkspacePage() {
       setInvoice(data.invoice);
       await refreshEntitlements();
       showToast(
-        data.emailSent
-          ? `Sent to ${data.invoice.client.email} & hosted link ready!`
-          : "Hosted invoice link created & marked SENT!",
+        data.emailError
+          ? data.emailError
+          : data.emailSent
+            ? `Sent to ${data.invoice.client.email} & hosted link ready!`
+            : "Hosted invoice link created & marked SENT!",
         data.shareUrl
       );
     } catch {
