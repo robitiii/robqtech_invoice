@@ -3,7 +3,7 @@ import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import type { User } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
-import { isAdminEmail } from "@/lib/entitlements";
+import { getAdminMatchFromClerkUser, isAdminEmail } from "@/lib/entitlements";
 
 interface AdminUserRecord {
   userId: string;
@@ -50,13 +50,15 @@ async function requireAdmin() {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
   const user = await currentUser();
+  const adminMatch = getAdminMatchFromClerkUser(user);
+  if (!adminMatch.isAdmin) {
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
   const email =
+    adminMatch.matchedEmail ??
     user?.primaryEmailAddress?.emailAddress ??
     user?.emailAddresses?.[0]?.emailAddress ??
     "";
-  if (!isAdminEmail(email)) {
-    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
-  }
   return { userId, email };
 }
 
@@ -90,6 +92,7 @@ export async function GET() {
         COALESCE(s.plan, 'FREE') AS plan,
         COALESCE(s.status, 'none') AS status,
         s.current_period_end,
+        COALESCE(s.user_email, '') AS sub_email,
         COALESCE(NULLIF(s.user_email, ''), bp.profile_json->>'email', '') AS user_email,
         COALESCE(bp.profile_json->>'name', '') AS business_name,
         COALESCE(ic.invoice_count, 0) AS invoice_count,
@@ -114,7 +117,8 @@ export async function GET() {
   for (const r of userRows) {
     const uid = String(r.user_id);
     const userEmail = String(r.user_email || "");
-    const isOwner = uid === gate.userId || isAdminEmail(userEmail);
+    const subEmail = String(r.sub_email || "");
+    const isOwner = uid === gate.userId || isAdminEmail(subEmail);
     const rawPlan = String(r.plan || "FREE").toUpperCase();
     const rawStatus = String(r.status || "none");
     const periodEnd = r.current_period_end
@@ -174,11 +178,11 @@ export async function GET() {
       ? new Date(cu.lastSignInAt).toISOString()
       : null;
 
+    const clerkAdmin = getAdminMatchFromClerkUser(cu).isAdmin;
     const existing = userMap.get(uid);
     if (existing) {
       const finalEmail = existing.userEmail || clerkEmail;
-      const isOwner =
-        existing.isOwner || uid === gate.userId || isAdminEmail(finalEmail);
+      const isOwner = existing.isOwner || uid === gate.userId || clerkAdmin;
       userMap.set(uid, {
         ...existing,
         userEmail: finalEmail,
@@ -192,7 +196,7 @@ export async function GET() {
         lastSignInAt,
       });
     } else {
-      const isOwner = uid === gate.userId || isAdminEmail(clerkEmail);
+      const isOwner = uid === gate.userId || clerkAdmin;
       userMap.set(uid, {
         userId: uid,
         userEmail: clerkEmail,

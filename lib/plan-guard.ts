@@ -8,9 +8,14 @@ export function applyEntitlementsToInvoice(
   invoice: Invoice,
   entitlements: UserEntitlements | null | undefined
 ): Invoice {
-  const isPro = entitlements?.plan === "PRO";
-  const canRemoveBranding = Boolean(entitlements?.canRemoveBranding);
-  const canEmbedPayNow = Boolean(entitlements?.canEmbedPayNow);
+  const isPro =
+    entitlements?.plan === "PRO" || Boolean(entitlements?.isAdmin);
+  const canRemoveBranding = Boolean(
+    entitlements?.canRemoveBranding || entitlements?.isAdmin
+  );
+  const canEmbedPayNow = Boolean(
+    entitlements?.canEmbedPayNow || entitlements?.isAdmin
+  );
 
   return {
     ...invoice,
