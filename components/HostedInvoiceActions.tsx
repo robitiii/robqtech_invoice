@@ -466,6 +466,11 @@ export function HostedInvoiceActions({
           <p className="font-semibold text-slate-900">
             Report EFT or PayShap Payment
           </p>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            The supplier will be notified by email to verify your payment.
+            Standard SA EFT can take 1&ndash;3 business days to reflect; PayShap
+            usually clears immediately.
+          </p>
           <div className="grid gap-2 sm:grid-cols-3">
             <select
               value={payMethod}
@@ -523,8 +528,8 @@ export function HostedInvoiceActions({
 
       {payReported && (
         <div className="mx-auto mt-3 max-w-4xl rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800">
-          Payment reference submitted for verification. The invoice will update to
-          Paid once confirmed.
+          Payment reference submitted and the supplier has been notified. The
+          invoice will update to Paid once funds are verified.
         </div>
       )}
 
